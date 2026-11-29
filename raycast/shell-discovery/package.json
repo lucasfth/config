@@ -60,19 +60,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@raycast/api": "2.10.1"
+    "@raycast/api": "2.14.1"
   },
   "overrides": {
     "@raycast/api": {
-      "esbuild": "0.28.1"
+      "esbuild": "0.28.2"
     },
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.9"
   },
   "devDependencies": {
     "@raycast/eslint-config": "2.2.0",
     "@types/node": "26.6.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "tsx": "4.23.15",
-    "typescript": "5.9.2"
+    "typescript": "5.9.3"
   }
 }
