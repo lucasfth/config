@@ -254,7 +254,7 @@ can use them. Existing windows must be moved separately.
 
 ## Hermes Conduit Desktop (MacBook only)
 
-The MacBook pins the official `kaishi00/hermes-conduit-desktop` v1.0.2 DMG
+The MacBook pins the official `kaishi00/hermes-conduit-desktop` v1.1.4 DMG
 in `nix/darwin/hermes-conduit-desktop.nix` and preserves its upstream signed
 `Conduit Desktop.app` bundle in the Nix store. It runs separately from the iPhone wrapper
 at `/Applications/Conduit.app`. A MacBook-only LaunchAgent opens the desktop app

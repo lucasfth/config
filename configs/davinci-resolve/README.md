@@ -133,18 +133,18 @@ this setup neither installs nor removes it (including any system copy).
 
 ## Gyroflow OFX
 
-Pinned **2.1.1** from `gyroflow/gyroflow-plugins` (the old `gyroflow-ofx` repository
+Pinned **3.0.1** from `gyroflow/gyroflow-plugins` (the old `gyroflow-ofx` repository
 redirects there). The signed/notarized upstream DMG remains intact in the store.
 Activation mounts read-only, verifies the source, and preserves signed attributes
 with `ditto` into `/Library/OFX/Plugins/Gyroflow.ofx.bundle`. Other bundles are
 untouched. Successful-upgrade `.gyroflow-backup.*` directories are retained until
 manually reviewed; failures roll back.
 
-Installed signature verifies and Resolve registers `ofx.xyz.gyroflow`; a native
-Fusion instance exposes its controls. Find **Gyroflow** in the effect/tool search.
-For actual stabilization, load a matching `.gyroflow` project for the source
-footage. No representative gyro-data stabilization render was available in this
-session: discovery/instantiation is verified, stabilization quality is not.
+With the previous 2.1.1 pin, the installed signature verified and Resolve registered
+`ofx.xyz.gyroflow`; a native Fusion instance exposed its controls. Find **Gyroflow**
+in the effect/tool search. For stabilization, load a matching `.gyroflow` project
+for the source footage. Resolve registration and stabilization with 3.0.1 have not
+been verified.
 The standalone Gyroflow app remains separately Brew-managed.
 
 ## CorridorKey 2.0 — native experimental OFX
