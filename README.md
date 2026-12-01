@@ -796,6 +796,32 @@ The Electrum cask is Intel-only and requires Rosetta 2 on Apple Silicon. If Rose
 
 **Brew services:** postgresql@14 — the Nix module is not used on macOS.
 
+### Bitwarden Secrets Manager
+
+`bws` is the Secrets Manager CLI; `bw` is the separate Password Manager CLI.
+Create a dedicated machine account in Bitwarden with **Can read, write** access to
+the project that holds the Shadcnblocks key, not to unrelated projects. On macOS,
+save its access token in Keychain Access as a password item named
+`bitwarden-secrets-manager`, account `shadcnblocks`. Do not put the token in
+`nix_secrets`, Git, shell startup files, or a command argument.
+
+To verify that the account can read the key, set `SHADCNBLOCKS_SECRET_ID` to
+the Bitwarden secret UUID (not its value), then run:
+
+```sh
+(
+  set +x
+  token=$(security find-generic-password -s bitwarden-secrets-manager -a shadcnblocks -w) || exit 1
+  BWS_ACCESS_TOKEN="$token" bws secret get "${SHADCNBLOCKS_SECRET_ID:?set the secret UUID}" |
+    jq -e '.value | strings | length > 0' >/dev/null || exit 1
+  printf '%s\n' 'Shadcnblocks key is accessible.'
+)
+```
+
+For registry calls, pass the retrieved value as `SHADCNBLOCKS_API_KEY` only to
+the command that needs it. Do not export either credential at login. The read
+check does not write or rotate a secret.
+
 ## Caveats
 
 - Per-machine config lives in `nix/hosts/<name>/default.nix`; add each configuration to `flake.nix`.

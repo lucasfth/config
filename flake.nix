@@ -50,6 +50,8 @@
             # Set home.stateVersion at home-manager top level (required by aerospace module)
             home-manager.sharedModules = [
               {home.stateVersion = host.stateVersion;}
+              # Darwin Home Manager evaluates its own nixpkgs instance.
+              {nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "bws";}
               ({lib, ...}: {
                 home.homeDirectory = lib.mkForce host.homeDirectory;
               })
