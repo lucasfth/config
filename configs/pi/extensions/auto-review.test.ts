@@ -86,8 +86,19 @@ test('large clean tracked files do not block small edits but changing them fails
     const before = await stableWorkspaceSnapshot(root, true);
     await writeFile(path.join(root, 'small.txt'), 'after\n');
     assert.match(workspaceDelta(before, await stableWorkspaceSnapshot(root))!, /\+after/);
+    const { callbacks, requests, transcriptEntries, ctx } = setup(root);
+    await callbacks.get('before_agent_start')!({ messageType: 'user', prompt: 'refresh the large file' }, ctx);
     await writeFile(path.join(root, 'large.txt'), 'y'.repeat(128_001));
-    await assert.rejects(stableWorkspaceSnapshot(root), /exceeds 128000 bytes/);
+    const warning = /large\.txt.*exceeds the 128,000-byte per-file limit.*review the exact commit/i;
+    await assert.rejects(stableWorkspaceSnapshot(root), warning);
+    execFileSync('git', ['add', 'large.txt'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'refresh large file'], { cwd: root });
+    const snapshotAfterCommit = await stableWorkspaceSnapshot(root);
+    assert.throws(() => workspaceDelta(before, snapshotAfterCommit), warning);
+    await callbacks.get('agent_before_settle')!({ outcome: 'completed' }, ctx);
+    assert.equal(requests.length, 0);
+    assert.equal(transcriptEntries.length, 1);
+    assert.match(transcriptEntries[0].data.content, /^Auto-review incomplete:.*large\.txt.*128,000-byte.*review the exact commit/i);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -109,7 +120,7 @@ test('hook passes only clean tracked task diff to reviewer and records full repo
         const runId = 'review-run';
         const output = path.join(root, `sessions/subagent-artifacts/${runId}_reviewer_output.md`);
         await mkdir(path.dirname(output), { recursive: true });
-        await writeFile(output, 'Reviewed changed value.\nAUTO_REVIEW_RESULT: CLEAN\n');
+        await writeFile(output, 'Reviewed changed value.\n\n```acceptance-report\n{"status":"passed"}\n```\n\nAUTO_REVIEW_RESULT: CLEAN\n');
         bus.emit('subagent:async-complete', { id: runId, runId, state: 'complete', success: true, results: [{ agent: 'reviewer', success: true, artifactPath: output }] });
         reply(bus, request, { details: { runId: 'review-run' } });
       });
@@ -119,6 +130,8 @@ test('hook passes only clean tracked task diff to reviewer and records full repo
     assert.equal(requests.filter(request => request.method === 'spawn').length, 1, `childMarker=${childMarker} env=${process.env.PI_SUBAGENT_CHILD} notices=${JSON.stringify(notices)}`);
     assert.match(task, /-const value = 1/);
     assert.match(task, /\+const value = 2/);
+    assert.match(task, /Put any required acceptance-report block before the verdict/i);
+    assert.match(task, /Do not emit a verdict marker in any earlier section/i);
     assert.doesNotMatch(task, /const unrelated =|PRIVATE/);
     assert.ok(result, JSON.stringify({ notices, requests }));
     if (childMarker !== undefined) process.env.PI_SUBAGENT_CHILD = childMarker; else delete process.env.PI_SUBAGENT_CHILD;
@@ -444,4 +457,5 @@ test('review outcome parser accepts one final marker, permits only blank suffix,
   assert.throws(() => parseReviewOutcome('Review complete.\n```markdown\nAUTO_REVIEW_RESULT: CLEAN\n```'), /text after terminal result marker/);
   assert.throws(() => parseReviewOutcome('AUTO_REVIEW_RESULT: CLEAN\nAUTO_REVIEW_RESULT: FINDINGS'), /text after terminal result marker/);
   assert.throws(() => parseReviewOutcome('AUTO_REVIEW_RESULT: CLEAN\nordinary trailing prose'), /text after terminal result marker/);
+  assert.throws(() => parseReviewOutcome('AUTO_REVIEW_RESULT: CLEAN\n```acceptance-report\n{}\n```\nAUTO_REVIEW_RESULT: CLEAN'), /text after terminal result marker/);
 });

@@ -10,7 +10,8 @@ import type { ExtensionAPI, ExtensionContext, AgentBeforeSettleEvent } from '@ea
 
 type RpcReply = { version?: number; success?: boolean; data?: Record<string, any>; error?: { message?: string } };
 type BusEvent = Record<string, any>;
-type Snapshot = { files: Map<string, { hash: string; content?: string }>; digest: string; dirty: Set<string>; tracked: Set<string>; cwd: string };
+type SnapshotFile = { hash: string; content?: string; overFileLimit?: true };
+type Snapshot = { files: Map<string, SnapshotFile>; digest: string; dirty: Set<string>; tracked: Set<string>; cwd: string };
 const execFileAsync = promisify(execFile);
 export const MAX_ROUNDS = 2;
 export const REVIEW_TIMEOUT_MS = 120_000;
@@ -19,6 +20,9 @@ const MAX_OUTPUT_CHARS = 48_000;
 const MAX_FILES = 2000;
 const MAX_FILE_BYTES = 128_000;
 const MAX_TOTAL_BYTES = 8_000_000;
+function oversizedFile(name: string) {
+  return new Error(`${name} exceeds the ${MAX_FILE_BYTES.toLocaleString('en-US')}-byte per-file limit. Review the exact commit against its base instead.`);
+}
 const EVENT_REQUEST = 'subagents:rpc:v1:request';
 
 function requestIdOf(event: BusEvent) { return typeof event.id === 'string' ? event.id : typeof event.runId === 'string' ? event.runId : undefined; }
@@ -56,7 +60,7 @@ export async function snapshotWorkspace(cwd: string, retainCleanTracked = false)
     if (code !== '??') dirty.add(firstPath);
     if (code.includes('R') || code.includes('C')) { const secondPath = statusRecords[++index]; if (secondPath) dirty.add(secondPath); }
   }
-  const files = new Map<string, { hash: string; content?: string }>();
+  const files = new Map<string, SnapshotFile>();
   let total = 0;
   for (const name of names) {
     const filename = resolve(cwd, name);
@@ -82,8 +86,8 @@ export async function snapshotWorkspace(cwd: string, retainCleanTracked = false)
     }
     const size = bytes.length;
     if (size > MAX_FILE_BYTES) {
-      if (!cleanTracked) throw new Error(`workspace file ${name} exceeds ${MAX_FILE_BYTES} bytes; review skipped as incomplete`);
-      files.set(name, { hash: hash(content) });
+      if (!cleanTracked) throw oversizedFile(name);
+      files.set(name, { hash: hash(content), overFileLimit: true });
       continue;
     }
     total += size;
@@ -110,6 +114,7 @@ export function workspaceDelta(before: Snapshot, after: Snapshot): string | unde
     if (!before.tracked.has(name)) throw new Error(`file ${name} was untracked at baseline; task-only changes cannot be proven; review incomplete`);
     if (before.dirty.has(name)) throw new Error(`file ${name} already had pre-task changes; task-only hunks cannot be proven; review incomplete`);
     if (!newFile) throw new Error(`deleted file ${name} cannot be safely reviewed; review incomplete`);
+    if (oldFile?.overFileLimit || newFile.overFileLimit) throw oversizedFile(name);
     if (before.tracked.has(name) && !oldFile?.content) throw new Error(`clean baseline content unavailable for ${name}; review incomplete`);
     const oldContent = oldFile?.content ?? '';
     const newContent = newFile.content;
@@ -124,7 +129,14 @@ export function workspaceDelta(before: Snapshot, after: Snapshot): string | unde
 }
 
 export function diffReviewTask(changes: string, baselineDigest: string, userTask: string): string {
-  return `Review only the exact task delta below. Do not edit. No unrelated prior conversation or preexisting file content is included. Ignored files are outside the reviewed workspace; do not infer anything about them. Finish your findings text, then put exactly one standalone AUTO_REVIEW_RESULT: CLEAN or AUTO_REVIEW_RESULT: FINDINGS marker as the final non-blank line. Do not wrap the marker in a code fence or append anything after it. CLEAN only if no actionable findings.\n\nBaseline fingerprint: ${baselineDigest}\nUser task: ${userTask.slice(0, 8000)}\nTask delta:\n${changes}`;
+  return `Review only the exact task delta below. Do not edit. No unrelated prior conversation or preexisting file content is included. Ignored files are outside the reviewed workspace; do not infer anything about them.
+
+Output order: findings first. Put any required acceptance-report block before the verdict. Do not emit a verdict marker in any earlier section. After all prose and blocks, put exactly one standalone AUTO_REVIEW_RESULT: CLEAN or AUTO_REVIEW_RESULT: FINDINGS marker as the final non-blank line. Do not wrap the marker in a code fence or append anything after it. CLEAN only if no actionable findings.
+
+Baseline fingerprint: ${baselineDigest}
+User task: ${userTask.slice(0, 8000)}
+Task delta:
+${changes}`;
 }
 
 export default function autoReviewExtension(pi: ExtensionAPI, testOptions: { rpcTimeoutMs?: number; spawnTimeoutMs?: number } = {}): void {
