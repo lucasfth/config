@@ -16,29 +16,32 @@
     "verify:integration": "node integration-sdk.mjs && node integration-advisor.mjs && node integration-ui.mjs && node --import tsx integration-render.ts && node integration-adversarial.mjs && node integration-roles.mjs && node --import tsx integration-presentation.ts && node integration-spinner.mjs && PI_SPINNER_APPEARANCE=light node integration-spinner.mjs && node integration-terminal.mjs && PI_CHART_KIND=bar node integration-terminal.mjs && node integration-images.mjs && node integration-eval.mjs && node integration-retrieval.mjs && node integration-discovery.mjs && node --import tsx tests/integration-retrieval.mjs && node integration-lsp.mjs && node integration-context.mjs && node integration-condense.mjs && node integration-compaction.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "1.5.1",
-    "@earendil-works/pi-ai": "1.5.1",
-    "@earendil-works/pi-coding-agent": "1.5.1",
-    "@earendil-works/pi-tui": "1.5.1",
+    "@earendil-works/pi-agent-core": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "1.7.0",
     "@resvg/resvg-js": "2.6.2",
     "grok-mermaid": "0.2.3",
-    "pi-btw": "0.8.0",
+    "pi-btw": "0.8.1",
     "pi-chrome-use": "1.1.1",
-    "pi-condense": "2.13.1",
-    "pi-hashline-edit": "0.8.3",
+    "pi-condense": "2.18.2",
+    "pi-hashline-edit": "0.9.0",
     "pi-interactive-shell": "0.18.0",
-    "pi-intercom": "0.18.1",
-    "pi-lsp-adapter": "0.1.3",
+    "pi-intercom": "0.19.0",
+    "pi-lsp-adapter": "0.1.4",
     "pi-omplike-advisor": "1.0.2",
-    "pi-subagents": "0.84.0",
-    "pi-web-access": "0.46.0",
-    "typebox": "1.4.3",
-    "typescript-language-server": "6.0.3",
+    "pi-subagents": "0.90.0",
+    "pi-web-access": "0.48.0",
+    "typebox": "1.4.7",
+    "typescript-language-server": "6.1.0",
     "yaml": "2.9.1"
   },
   "overrides": {
-    "re2js": "2.8.7",
-    "undici": "8.12.2",
+    "@hono/node-server": "2.1.11",
+    "cross-spawn": "7.1.2",
+    "hono": "4.13.23",
+    "re2js": "2.10.0",
+    "undici": "8.14.0",
     "pi-omplike-advisor": {
       "@earendil-works/pi-coding-agent": "$@earendil-works/pi-coding-agent"
     },
@@ -47,7 +50,7 @@
     }
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.7",
     "tsx": "4.23.15",
     "typescript": "6.0.3"
   }

@@ -64,7 +64,12 @@ try {
   async function stop(){const processExit=new Promise(resolve=>child.once('exit',resolve));child.stdin.end();await processExit;child=undefined;}
   await start();
   const catalogue=(await send('get_available_models')).data.models.filter(model=>model.provider==='neo-proxy');
-  assert.deepEqual(new Set(catalogue.map(model=>model.id)),new Set([...ids,JSON.parse(await readFile(path.join(sourceDir,'qwen-model.json'),'utf8')).id]));
+  const configured = JSON.parse(await readFile(path.join(agentDir, 'models.json'), 'utf8')).providers['neo-proxy'].models;
+  const availableIds = new Set(catalogue.map(model => model.id));
+  assert.deepEqual(availableIds, new Set(configured.map(model => model.id)));
+  for (const id of [...ids, JSON.parse(await readFile(path.join(sourceDir, 'qwen-model.json'), 'utf8')).id]) {
+    assert.ok(availableIds.has(id), `Missing fixture model: ${id}`);
+  }
   const before=(await send('get_state')).data.model.id;
   await send('prompt',{message:'/switch missing/model'});
   const afterInvalidSwitch = (await send('get_state')).data.model.id;

@@ -51,6 +51,9 @@ try {
   await session.bindExtensions({ mode: 'tui' });
   await session.prompt('Inspect the evidence.');
   await session.waitForIdle();
+  // Without a UI, pending evidence flushes before the next SDK prompt.
+  await session.prompt('Confirm the evidence was inspected.');
+  await session.waitForIdle();
   assert.ok(calls.includes('claude-haiku-5-5'), 'Automatic summary reaches dedicated role');
   const entries = session.sessionManager.getEntries();
   const indexes = entries.filter(entry => entry.type === 'custom' && entry.customType === 'context-prune-index');

@@ -123,7 +123,7 @@ function createProfileEditor(appearance = 'dark', sessionId = 'session-a', fresh
   initTheme(appearance, false);
   const callbacks = new Map<string, Array<(event: unknown, ctx: ExtensionContext) => void>>();
   let factory: ((tui: TUI, theme: EditorTheme, keys: KeybindingsManager) => CustomEditor) | undefined;
-  let header: { render(width: number): string[]; invalidate(): void } | undefined;
+  let header: ReturnType<NonNullable<Parameters<ExtensionContext['ui']['setHeader']>[0]>> | undefined;
   let transform: ((markdown: string, context: { messageType: string; isStreaming: boolean; availableWidth: number }) => string) | undefined;
   presentation({
     registerToolRenderer() {},
