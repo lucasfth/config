@@ -23,6 +23,7 @@
       lib.optionals (hostname == "gimle") ["crmne/tap" "spicy-lemonade/tap"]
       ++ lib.optionals (hostname == "lucas-macbook-pro") [
         "crmne/tap" # Spotifast native Spotify client
+        "driceroland/tap" # Search Browser
         "homebrew/services" # brew services (postgres, redis)
         "lucasfth/displaylink-trial" # DisplayLink Manager
         "minio/stable" # minio-warp
