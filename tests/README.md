@@ -7,6 +7,7 @@ macOS-specific tools, or temporary local services/mocks.
 
 - `muninn-refresh.py` exercises refresh, rollback, trust, local-edit refusal,
   and interrupted-run behavior using isolated temporary repositories.
+- `configs/nook/`: `go test ./...` checks that the stdio bridge relays Muninn tool discovery and calls without touching the live vault.
 - `gyroflow-install.py` checks isolated first/repeat installs, upgrades without
   old store sources, backups, signature/running/unmanaged refusal and rollback
   after marker failure. It mocks macOS tools, never touches the live plugin path.

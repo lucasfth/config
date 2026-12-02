@@ -23,6 +23,8 @@ the locked GTK-enabled `vim-full` fails to compile with missing `gui.scale`
 members. The MacBook's cask order, formulae, taps and Vim choice are unchanged.
 Resolve/CorridorKey installation remains MacBook-only.
 
+For Nook, follow the [Muninn MCP setup](../configs/nook/README.md#set-up-another-mac-including-gimle) with a Gimle-specific caller and login Keychain item.
+
 ### Prepared Hermes v0.22.6 update (not activated)
 
 The source launcher `scripts/loki-service-run` selects the reviewed gateway

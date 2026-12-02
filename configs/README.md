@@ -11,6 +11,7 @@ One directory per application, including single-file configurations. Source file
 | `btop/` | Live repository links for the config and theme on macOS |
 | `herdr/` | Store-backed `~/.config/herdr/config.toml` |
 | `lazygit/` | Store-backed `~/Library/Application Support/lazygit/config.yml` on macOS, `~/.config/lazygit/config.yml` on Linux; application state is not source |
+| [`nook/`](nook/README.md) | Build the Go Muninn MCP bridge into `~/.local/bin`; endpoint and credential stay in the local login Keychain |
 | `sioyek/` | Store-backed preferences under macOS Application Support |
 | `syntax-highlight/` | Activation copies themes and merges selected renderer preferences while the app is closed |
 | `spotifast/` | Activation copies regular palettes and merges native system-following appearance settings while the app is closed; GUI changes are not automatically synced back |
