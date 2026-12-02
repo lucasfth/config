@@ -43,15 +43,17 @@ test("advisor retains the proposal and user approval after its own context reset
   const approval = "#### User\n\ngo\n\n#### Assistant\n\nImplement the approved design.";
   runtime.push(approval, approval);
   assert.equal(await runtime.waitUntilSettled(1000), "settled");
-  const replay = prompts.at(-1)![0];
+  const [replay, currentApproval] = prompts.at(-1)!;
   assert.ok(replay.includes(proposal), "Replay the original user scope together with the proposal");
-  assert.ok(replay.includes("#### User\n\ngo"), "Preserve the actual user reply");
+  assert.equal(currentApproval, approval, "Preserve the actual user reply once, in the current delta");
+  assert.ok(!replay.includes(approval));
   const revocation = "#### User\n\nStop. I revoke my approval for /retro.";
   runtime.push(revocation, revocation);
   assert.equal(await runtime.waitUntilSettled(1000), "settled");
-  const afterRevocation = prompts.at(-1)![0];
+  const [afterRevocation, currentRevocation] = prompts.at(-1)!;
   assert.ok(afterRevocation.includes(approval));
-  assert.ok(afterRevocation.indexOf(revocation) > afterRevocation.indexOf(approval), "Show revocation after the approval it supersedes");
+  assert.equal(currentRevocation, revocation, "Show revocation after the approval it supersedes");
+  assert.ok(!afterRevocation.includes(revocation));
   assert.match(afterRevocation, /later user instructions, including revocations, supersede earlier ones/i);
   assert.match(afterRevocation, /assistant proposals and advisor notes are not authorization/i);
   runtime.reset();
@@ -88,7 +90,7 @@ test("a session reset while review is in flight discards the old Agent transcrip
 
 test("decision replay is bounded and preserves context on reactive overflow", async () => {
   const prompts: any[][] = [];
-  let overflow = true;
+  let overflow = false;
   const agent = {
     state: { model: { contextWindow: 1000 }, messages: [] as any[] },
     abort() {},
@@ -100,12 +102,15 @@ test("decision replay is bounded and preserves context on reactive overflow", as
     },
   };
   const runtime = new AdvisorRuntime(agent as any, new AdviseTool(() => true), 0);
-  runtime.push("tool payload must not be retained", "PUBLIC_PROPOSAL");
+  runtime.push("prior tool payload must not be retained", "PUBLIC_PROPOSAL");
+  assert.equal(await runtime.waitUntilSettled(1000), "settled");
+  overflow = true;
+  runtime.push("current tool payload");
   assert.equal(await runtime.waitUntilSettled(1000), "settled");
   const retry = prompts.at(-1)!;
   assert.match(retry[0].content[0].text, /PUBLIC_PROPOSAL/);
   assert.doesNotMatch(retry[0].content[0].text, /tool payload must not be retained/);
-  assert.match(retry[1].content[0].text, /tool payload must not be retained/, "The current batch is still reviewed verbatim");
+  assert.match(retry[1].content[0].text, /current tool payload/, "The current batch is still reviewed verbatim");
   for (let i = 0; i < 12; i++) {
     runtime.push("tool output", `PUBLIC_${i} ${"x".repeat(3000)}`);
     assert.equal(await runtime.waitUntilSettled(1000), "settled");
@@ -121,7 +126,7 @@ test("decision replay is bounded and preserves context on reactive overflow", as
   runtime.dispose();
 });
 
-test("reactive retry uses the in-flight batch's decision history, not a queued user turn", async () => {
+for (const stopReason of ["length", "error"] as const) test(`${stopReason} retry keeps the original batch separate from a queued user turn`, async () => {
   const prompts: any[][] = [];
   let release!: () => void;
   const overflowGate = new Promise<void>(resolve => { release = resolve; });
@@ -132,7 +137,7 @@ test("reactive retry uses the in-flight batch's decision history, not a queued u
     async prompt(messages: any[]) {
       const attempt = prompts.push(messages);
       if (attempt === 2) await overflowGate;
-      this.state.messages.push(...messages, { role: "assistant", stopReason: attempt === 2 ? "length" : "stop" });
+      this.state.messages.push(...messages, { role: "assistant", stopReason: attempt === 2 ? stopReason : "stop" });
     },
   };
   const runtime = new AdvisorRuntime(agent as any, new AdviseTool(() => true), 0);
@@ -147,8 +152,8 @@ test("reactive retry uses the in-flight batch's decision history, not a queued u
   assert.equal(await runtime.waitUntilSettled(1000), "settled");
   assert.equal(prompts.length, 4);
   const retryPreamble = prompts[2][0].content[0].text;
-  assert.ok(retryPreamble.includes(proposal));
-  assert.ok(retryPreamble.includes(approval));
+  if (stopReason === "length") assert.ok(retryPreamble.includes(proposal));
+  assert.deepEqual(prompts[2].slice(1).map(message => message.content[0].text), [approval]);
   assert.ok(!retryPreamble.includes(revocation), "The retry must not reorder a subsequent user turn");
   assert.equal(prompts[3][1].content[0].text, revocation);
   runtime.dispose();

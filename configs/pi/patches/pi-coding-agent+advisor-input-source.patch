@@ -1,0 +1,123 @@
+--- a/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
++++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
+@@ -120,6 +120,8 @@
+     _steeringMessages = [];
+     /** Tracks pending follow-up messages for UI display. Removed when delivered. */
+     _followUpMessages = [];
++    // Input provenance is only needed at delivery, not in persisted/model messages.
++    _userInputSources = new WeakMap();
+     /** Queued user messages whose images are normalized when they are delivered. */
+     _queuedMessagesWithImages = new WeakSet();
+     /** Messages queued to be included with the next user prompt as context ("asides"). */
+@@ -984,6 +986,7 @@
+             const extensionEvent = {
+                 type: "message_start",
+                 message: event.message,
++                inputSource: this._userInputSources.get(event.message),
+             };
+             await this._extensionRunner.emit(extensionEvent);
+         }
+@@ -1575,11 +1578,13 @@
+             // determines the resize profile used for the request and history.
+             const normalized = await this._normalizePromptImages(trigger.images);
+             const text = normalized.hints.length > 0 ? `${trigger.prompt}\n\n${normalized.hints.join("\n")}` : trigger.prompt;
+-            messages.push({
++            const userMessage = {
+                 role: "user",
+                 content: [{ type: "text", text }, ...normalized.images],
+                 timestamp: Date.now(),
+-            });
++            };
++            this._userInputSources.set(userMessage, trigger.inputSource);
++            messages.push(userMessage);
+         }
+         // Inject any pending "nextTurn" messages as context alongside the starting message
+         messages.push(...this._pendingNextTurnMessages);
+@@ -1742,7 +1747,8 @@
+         const expandPromptTemplates = options?.expandPromptTemplates ?? true;
+         const preflightResult = options?.preflightResult;
+         // Emit input event for extension interception (before skill/template expansion)
+-        const processedInput = await this._runInputHandlers(text, options?.images, options?.source ?? "interactive", this.isStreaming ? options?.streamingBehavior : undefined);
++        const inputSource = options?.source ?? "interactive";
++        const processedInput = await this._runInputHandlers(text, options?.images, inputSource, this.isStreaming ? options?.streamingBehavior : undefined);
+         if (!processedInput) {
+             preflightResult?.("handled");
+             return undefined;
+@@ -1760,10 +1766,10 @@
+                 throw new Error("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
+             }
+             if (options.streamingBehavior === "followUp") {
+-                await this._queueFollowUp(expandedText, currentImages);
++                await this._queueFollowUp(expandedText, currentImages, inputSource);
+             }
+             else {
+-                await this._queueSteer(expandedText, currentImages);
++                await this._queueSteer(expandedText, currentImages, inputSource);
+             }
+             preflightResult?.("queued");
+             return undefined;
+@@ -1783,7 +1789,7 @@
+             }
+             throw new Error(formatNoApiKeyFoundMessage(this.model.provider));
+         }
+-        return { messageType: "user", prompt: expandedText, images: currentImages };
++        return { messageType: "user", prompt: expandedText, images: currentImages, inputSource };
+     }
+     /**
+      * Try to execute an extension command. Returns true if command was found and executed.
+@@ -1852,10 +1858,10 @@
+         let expandedText = this._expandSkillCommand(processedInput.text);
+         expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
+         if (behavior === "steer") {
+-            await this._queueSteer(expandedText, processedInput.images);
++            await this._queueSteer(expandedText, processedInput.images, source);
+         }
+         else {
+-            await this._queueFollowUp(expandedText, processedInput.images);
++            await this._queueFollowUp(expandedText, processedInput.images, source);
+         }
+         return "queued";
+     }
+@@ -1885,7 +1891,7 @@
+     /**
+      * Internal: Queue a steering message (already expanded, no extension command check).
+      */
+-    async _queueSteer(text, images) {
++    async _queueSteer(text, images, inputSource) {
+         this._steeringMessages.push(text);
+         this._emitQueueUpdate();
+         const content = [{ type: "text", text }];
+@@ -1895,12 +1901,13 @@
+         const message = { role: "user", content, timestamp: Date.now() };
+         if (images?.length)
+             this._queuedMessagesWithImages.add(message);
++        this._userInputSources.set(message, inputSource);
+         this.agent.steer(message);
+     }
+     /**
+      * Internal: Queue a follow-up message (already expanded, no extension command check).
+      */
+-    async _queueFollowUp(text, images) {
++    async _queueFollowUp(text, images, inputSource) {
+         this._followUpMessages.push(text);
+         this._emitQueueUpdate();
+         const content = [{ type: "text", text }];
+@@ -1910,6 +1917,7 @@
+         const message = { role: "user", content, timestamp: Date.now() };
+         if (images?.length)
+             this._queuedMessagesWithImages.add(message);
++        this._userInputSources.set(message, inputSource);
+         this.agent.followUp(message);
+     }
+     /** Replace a queued user message's images in place with normalized ones, appending hints to its text. */
+--- a/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts
++++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts
+@@ -865,6 +865,8 @@
+ export interface MessageStartEvent {
+     type: "message_start";
+     message: AgentMessage;
++    /** Input provenance for user messages delivered by AgentSession. */
++    inputSource?: InputSource;
+ }
+ /** Fired during assistant message streaming with token-by-token updates */
+ export interface MessageUpdateEvent {

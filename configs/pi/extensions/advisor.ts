@@ -15,7 +15,6 @@ export async function loadAdvisorGuidance(client: Pick<VaultClient, "read"> = ne
 
 type AdvisorMode = { provider: string; modelId: string; thinkingLevel?: string };
 type ModeSettings = { modes?: Record<string, Partial<AdvisorMode>> };
-type EventHandler = (...args: unknown[]) => unknown;
 export function readAdvisorMode(agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".local", "share", "huginn-pi", "agent")): AdvisorMode | undefined {
   try {
     const settings = JSON.parse(readFileSync(join(agentDir, "modes.json"), "utf8")) as ModeSettings;
@@ -37,15 +36,18 @@ function hasConfiguredAdvisor(ctx: ExtensionContext): boolean {
 export default function configuredAdvisorExtension(pi: ExtensionAPI): void {
   let interruptionUsed = false;
   let signal: AbortSignal | undefined;
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("message_start", ({ message, inputSource }, ctx) => {
+    if (message.role !== "user" || (inputSource !== "interactive" && inputSource !== "rpc")) return;
     signal = ctx.signal;
-    if (event.messageType === "user") interruptionUsed = false;
+    interruptionUsed = false;
   });
   pi.on("tool_result", (_event, ctx) => {
     signal = ctx.signal;
     interruptionUsed = false;
   });
-  pi.on("session_start", () => { interruptionUsed = false; signal = undefined; });
+  const resetInterruption = () => { interruptionUsed = false; signal = undefined; };
+  pi.on("session_start", resetInterruption);
+  pi.on("session_tree", resetInterruption);
   const guardedPi = new Proxy(pi, {
     get(target, property) {
       if (property === "sendMessage") {
@@ -61,13 +63,6 @@ export default function configuredAdvisorExtension(pi: ExtensionAPI): void {
             : message.content;
           return target.sendMessage({ ...message, content }, { ...options, triggerTurn });
         };
-      }
-      if (property === "on") {
-        return (event: string, handler: EventHandler) => target.on(event as never, ((...args: unknown[]) => {
-          const context = args[1];
-          if ((event === "before_agent_start" || event === "turn_end") && (!context || typeof context !== "object" || !hasConfiguredAdvisor(context as ExtensionContext))) return;
-          return handler(...args);
-        }) as never);
       }
       if (property === "registerCommand") {
         return (name: string, options: Parameters<ExtensionAPI["registerCommand"]>[1]) => {
@@ -96,8 +91,11 @@ export default function configuredAdvisorExtension(pi: ExtensionAPI): void {
     else if (!model) ctx.ui.notify(`Advisor is unavailable: configured model ${mode.provider}/${mode.modelId} is not in the current model catalogue.`, "warning");
     else if (!ctx.modelRegistry.hasConfiguredAuth(model)) ctx.ui.notify(`Advisor is unavailable: credentials are not configured for ${mode.provider}.`, "warning");
   });
-  advisorExtension(guardedPi, { loadGuidance: async () => {
-    try { return await loadAdvisorGuidance(); }
-    catch { return "Canonical Muninn advisor guidance unavailable. Do not raise approval/process findings without complete primary user evidence; continue reviewing concrete technical defects."; }
-  } });
+  advisorExtension(guardedPi, {
+    canReview: hasConfiguredAdvisor,
+    loadGuidance: async () => {
+      try { return await loadAdvisorGuidance(); }
+      catch { return "Canonical Muninn advisor guidance unavailable. Do not raise approval/process findings without complete primary user evidence; continue reviewing concrete technical defects."; }
+    },
+  });
 }
