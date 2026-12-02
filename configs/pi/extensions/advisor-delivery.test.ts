@@ -407,5 +407,8 @@ test("a blocker drained for the next turn yields to a revocation queued during a
   await session.waitForIdle();
   assert.ok(primary.some(call => contains(call, "HOOK_REVOCATION")));
   assert.ok(primary.every(call => !contains(call, "HOOK_STALE_BLOCKER")), "stale advisory must not reach a provider request");
+  assert.ok(primary.every(call => !contains(call, "Keep working") || contains(call, "HOOK_REVOCATION") || primary.indexOf(call) < 2),
+    "no request may follow the dropped blocker without the revocation");
+  assert.equal(primary.length, 3, "exactly one request follows the dropped blocker");
   assert.deepEqual(errors, []);
 });
