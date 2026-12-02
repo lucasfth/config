@@ -68,7 +68,7 @@
      async runWithLifecycle(executor) {
 --- a/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
 +++ b/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
-@@ -118,11 +118,30 @@
+@@ -118,11 +118,32 @@
                  await emit({ type: "turn_start" });
              }
              // Process prepared and queued messages before the next assistant response.
@@ -80,13 +80,15 @@
 +            // Re-check freshness after every awaited hook: a drained message may have been superseded.
 +            let toDeliver = [...preparedMessages, ...pendingMessages];
 +            let deliveredCount = 0;
++            let droppedAny = false;
 +            // Re-check each message immediately before emitting it: earlier lifecycle hooks are awaited,
 +            // so a later advisory may have been superseded since the batch was drained.
-+            while (toDeliver.length > 0) {
++            do {
 +                let dropped = false;
 +                for (const message of declareToolChanges(currentContext, toDeliver)) {
 +                    if (config.isMessageCurrent && !config.isMessageCurrent(message)) {
 +                        dropped = true;
++                        droppedAny = true;
 +                        continue;
 +                    }
 +                    await emit({ type: "message_start", message });
@@ -97,8 +99,8 @@
 +                }
 +                // Pick up whatever superseded a dropped message before the next request.
 +                toDeliver = dropped ? ((await config.getSteeringMessages?.()) || []) : [];
-+            }
-+            if (deliveredCount === 0 && !hasMoreToolCalls && (preparedMessages.length + pendingMessages.length) > 0) {
++            } while (toDeliver.length > 0);
++            if (droppedAny && deliveredCount === 0 && !hasMoreToolCalls) {
 +                pendingMessages = [];
 +                continue;
              }
