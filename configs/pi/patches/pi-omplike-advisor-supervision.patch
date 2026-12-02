@@ -106,20 +106,27 @@
  		this.#held = [];
  		this.#reraised = undefined;
  		this.#lastOutcome = undefined;
-@@ -744,7 +764,11 @@
+@@ -744,7 +764,18 @@
  				const preamble = formatReconfirmPreamble(offered);
  				this.#reraised = new Set();
  				this.#reviewEpoch = epoch;
 -				const messages = buildReviewMessages(preamble, batch);
++				// Snapshot with the batch: turns queued during the first attempt belong
++				// to a later review, not the reactive retry of this one.
++				const decisionContext = this.#decisionContext.join("\n\n");
 +				const reviewMessages = () => buildReviewMessages(
-+					(this.agent.state.messages.length ? "" : "Bounded primary decision context (older turns may be omitted; missing evidence is not proof of absent approval):\n\n" + this.#decisionContext.join("\n\n") + "\n\n") + preamble,
++					(!this.agent.state.messages.some(message => message.role !== "system") && decisionContext
++						? "Bounded primary decision context (oldest first; older turns may be omitted). Missing evidence is not proof of absent approval. " +
++						  "Later user instructions, including revocations, supersede earlier ones. Assistant proposals and advisor notes are not authorization.\n\n" +
++						  decisionContext + "\n\n"
++						: "") + preamble,
 +					batch,
 +				);
 +				let messages = reviewMessages();
  				const promptChars = messages.reduce(
  					(n, m) =>
  						n +
-@@ -769,6 +793,7 @@
+@@ -769,6 +800,7 @@
  				if (pct !== null && pct >= this.compactAtPercent && this.agent.state.messages.length > 0) {
  					this.onDebug?.("advisor self-compacting (proactive), ctx=", pct, "% >=", this.compactAtPercent, "%");
  					this.#softReset();
@@ -127,7 +134,7 @@
  				}
  				let stale = false;
  				try {
-@@ -790,6 +815,7 @@
+@@ -790,6 +822,7 @@
  						if (last?.stopReason === "length" && attempt === 0) {
  							this.onDebug?.("advisor context overflow, self-compacting (reactive) and replaying batch fresh");
  							this.#softReset();
@@ -135,7 +142,23 @@
  							// Roll back any concern/blocker the DISCARDED overflowed attempt held:
  							// it was raised against a truncated view, and offeredKeys was snapshotted
  							// pre-attempt so the success-prune below can't reach it — left in place
-@@ -919,89 +945,22 @@
+@@ -835,6 +868,15 @@
+ 					// A reset/dispose aborts the in-flight prompt; drop the stale batch.
+ 					// Held notes were never removed, so nothing to restore there.
+ 					if (this.#epoch !== epoch) continue;
+ 					failed = true;
++				} finally {
++					// Pi 1.7 cannot reset an Agent while it is prompting. Once the
++					// obsolete review has unwound, clear its transcript before another
++					// session can prompt. Do not count its usage in the new session.
++					if (this.#epoch !== epoch && !this.disposed) {
++						try {
++							this.agent.reset();
++						} catch {}
++					}
+ 				}
+ 				if (failed) {
+@@ -919,89 +961,22 @@
  
  // Default advisor system prompt, bundled so the package is self-contained. A
  // user-provided ~/.pi/agent/system-prompts/advisor.md overrides it when present.
@@ -237,7 +260,7 @@
  `;
  
  function loadSystemPrompt(cwd: string): string {
-@@ -1019,7 +978,7 @@
+@@ -1019,7 +994,7 @@
  	return prompt;
  }
  
@@ -246,7 +269,7 @@
  	let enabled = loadEnabled();
  
  	// Lazily-built advisor state, rebuilt when cwd/model changes or session resets.
-@@ -1095,43 +1054,10 @@
+@@ -1095,43 +1070,10 @@
  		if (!enabled || (runtime && !runtime.acceptingAdvice)) {
  			dbg("dropping stale/disabled advice", severity, JSON.stringify(note).slice(0, 80));
  			return true;
@@ -292,7 +315,7 @@
  
  		// nit: deliver now, tagged as raised about an earlier step. triggerTurn wakes
  		// an idle agent — unless the user just aborted (Escape), in which case we must
-@@ -1225,7 +1151,7 @@
+@@ -1225,7 +1167,7 @@
  			cwd: ctx.cwd,
  			model,
  			thinkingLevel,
@@ -301,7 +324,7 @@
  			modelRegistry: ctx.modelRegistry,
  			adviseTool,
  		});
-@@ -1280,26 +1206,20 @@
+@@ -1280,26 +1222,20 @@
  			assistant: event.message as AssistantMessage,
  			toolResults: event.toolResults as ToolResultMessage[],
  		});
