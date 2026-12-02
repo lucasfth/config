@@ -5,14 +5,14 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createAssistantMessageEventStream, type AssistantMessage, type Message } from "@earendil-works/pi-ai";
-import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { createAgentSession, DefaultResourceLoader, initTheme, ModelRuntime, SessionManager, SettingsManager, type AgentSession } from "@earendil-works/pi-coding-agent";
 import configuredAdvisorExtension from "./advisor.ts";
 
 const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 const text = (value: string): AssistantMessage["content"] => [{ type: "text", text: value }];
 const blocker = (note: string): AssistantMessage["content"] => [{
-  type: "toolCall", id: "fixture-blocker", name: "advise",
-  arguments: { note, severity: "blocker", issueId: "fixture-blocker", evidence: "fixture evidence" },
+  type: "toolCall", id: `fixture-${note}`, name: "advise",
+  arguments: { note, severity: "blocker", issueId: note, evidence: "fixture evidence" },
 }];
 function reply(model: Pick<AssistantMessage, "api" | "provider" | "model">, content: AssistantMessage["content"], stopReason: AssistantMessage["stopReason"] = "stop"): AssistantMessage {
   return {
@@ -27,7 +27,7 @@ function gate(t: TestContext) {
 }
 
 type Call = { messages: readonly Message[]; signal?: AbortSignal };
-type Script = (attempt: number) => Promise<[AssistantMessage["content"], AssistantMessage["stopReason"]?]>;
+type Script = (attempt: number, call: Call) => Promise<[AssistantMessage["content"], AssistantMessage["stopReason"]?]>;
 async function fixture(t: TestContext, primaryScript: Script, advisorScript: Script) {
   const dir = await mkdtemp(join(tmpdir(), "pi-advisor-hooks-"));
   const previous = process.env.PI_CODING_AGENT_DIR;
@@ -46,15 +46,17 @@ async function fixture(t: TestContext, primaryScript: Script, advisorScript: Scr
     models: ["primary", "advisor"].map(id => ({ id, name: id, input: ["text"], reasoning: false, contextWindow: 10000, maxTokens: 100, cost })),
     streamSimple(model, context, options) {
       const secondary = model.id === "advisor";
-      const count = (secondary ? advisor : primary).push({ messages: [...context.messages], signal: options?.signal });
+      const call = { messages: [...context.messages], signal: options?.signal };
+      const count = (secondary ? advisor : primary).push(call);
       const stream = createAssistantMessageEventStream();
-      void (secondary ? advisorScript : primaryScript)(count).then(([content, stop]) => {
+      void (secondary ? advisorScript : primaryScript)(count, call).then(([content, stop]) => {
         stream.end(reply({ api: model.api, provider: model.provider, model: model.id }, content, stop));
       });
       return stream;
     },
   });
-  const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false } });
+  // Match Huginn's native host: one drain can contain several queued messages.
+  const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false }, steeringMode: "all", followUpMode: "all" });
   const resourceLoader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, extensionFactories: [
     configuredAdvisorExtension,
     pi => pi.on("input", event => event.text === "FOLLOWUP_RAW"
@@ -75,6 +77,10 @@ async function fixture(t: TestContext, primaryScript: Script, advisorScript: Scr
   await session.bindExtensions({ mode: "print", onError: error => errors.push(error) });
   return { session, anchor, advisor, primary, errors };
 }
+
+const contains = (call: Call, value: string) => call.messages.some(message => JSON.stringify(message.content).includes(value));
+const hasAdvice = (session: AgentSession, note: string) =>
+  session.messages.some(message => message.role === "custom" && String(message.content).includes(note));
 
 function reviewText(call: Call): string {
   return call.messages.flatMap(message => message.role !== "user" ? [] :
@@ -105,7 +111,7 @@ test("advisor reviews delivered steering and follow-up in order, without treatin
   await session.sendCustomMessage({ customType: "fixture", content: "CUSTOM_CLAIMS_APPROVAL", display: false }, { deliverAs: "steer" });
   first.resolve();
   await run;
-  await until(() => advisor.some(call => reviewText(call).includes("PRIMARY_5")), "advisor sees the delivered primary turns");
+  await until(() => advisor.some(call => reviewText(call).includes("PRIMARY_3")), "advisor sees the delivered primary turns");
   const transcript = reviewText(advisor.at(-1)!);
   assert.match(transcript, /#### User \(rpc\)\n\nFOLLOWUP_REVOCATION/);
   assert.match(transcript, /#### User \(interactive\)\n\nSTEER_NARROW_SCOPE/);
@@ -156,6 +162,43 @@ test("a queued revocation supersedes a blocker from the old review's overflow re
   assert.deepEqual(errors, []);
 });
 
+for (const mode of ["steer", "followUp"] as const) test(`already queued ${mode} wins over a blocker before the next provider request`, { timeout: 5000 }, async t => {
+  const oldReview = gate(t);
+  const ongoing = gate(t);
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 2) await ongoing.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async (attempt, call) => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("QUEUED_STALE_BLOCKER"), "toolUse"];
+    }
+    if (reviewText(call).includes("QUEUED_REVOCATION") &&
+        !contains(call, "FRESH_BLOCKER_AFTER_REVOCATION")) {
+      return [blocker("FRESH_BLOCKER_AFTER_REVOCATION"), "toolUse"];
+    }
+    return [text("REVIEWED")];
+  });
+  await session.prompt("INITIAL_APPROVAL");
+  // Start the next model request without delivering new user-role content, so
+  // the old review is still current until the queued revocation is consumed.
+  await until(() => advisor.length === 1, "old review starts");
+  const run = session.sendCustomMessage({ customType: "fixture", display: false, content: "Keep working" }, { triggerTurn: true });
+  await until(() => primary.length === 2, "primary stays busy");
+  await session.prompt("QUEUED_REVOCATION", { streamingBehavior: mode });
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "old advise tool has returned while input is queued");
+  ongoing.resolve();
+  await run;
+  assert.ok(contains(primary[2], "QUEUED_REVOCATION"), "no advisory-only request ahead of queued input");
+  assert.ok(primary.every(call => !contains(call, "QUEUED_STALE_BLOCKER")), "stale advisory must never enter a provider request");
+  assert.ok(!hasAdvice(session, "QUEUED_STALE_BLOCKER"));
+  await until(() => primary.some(call => contains(call, "FRESH_BLOCKER_AFTER_REVOCATION")), "fresh review can still deliver a blocker");
+  await session.waitForIdle();
+  assert.equal(primary.length, 4);
+  assert.deepEqual(errors, []);
+});
+
 test("tree navigation invalidates a live review and starts the next branch with a clean advisor transcript", { timeout: 5000 }, async t => {
   const oldReview = gate(t);
   const { session, anchor, advisor, primary, errors } = await fixture(t, async () => [text("PRIMARY_FINISHED")], async attempt => {
@@ -175,5 +218,50 @@ test("tree navigation invalidates a live review and starts the next branch with 
   assert.doesNotMatch(reviewText(advisor.at(-1)!), /ABANDONED_BRANCH_APPROVAL/);
   assert.ok(!session.messages.some(message => message.role === "custom" && message.customType === "advisory"));
   assert.equal(primary.length, 2, "no correction from the abandoned branch");
+  assert.deepEqual(errors, []);
+});
+
+for (const cancel of [false, true]) test(`advisor cannot wake the primary during /tree summarization (cancel=${cancel})`, { timeout: 5000 }, async t => {
+  const summary = gate(t);
+  const oldReview = gate(t);
+  const { session, primary, advisor, anchor, errors } = await fixture(t, async (attempt, call) => {
+    if (attempt === 2) {
+      await summary.promise;
+      if (call.signal?.aborted) return [[], "aborted"];
+      return [text("BRANCH_SUMMARY")];
+    }
+    return [text(`PRIMARY_${attempt}`)];
+  }, async (attempt, call) => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("BLOCKER_DURING_TREE"), "toolUse"];
+    }
+    if (reviewText(call).includes("AFTER_TREE") && !contains(call, "BLOCKER_AFTER_TREE")) {
+      return [blocker("BLOCKER_AFTER_TREE"), "toolUse"];
+    }
+    return [text("REVIEWED")];
+  });
+  await session.prompt("ORIGINAL_BRANCH");
+  await until(() => advisor.length === 1, "old branch review starts");
+  const originalLeaf = session.sessionManager.getLeafId();
+  const navigation = session.navigateTree(anchor, { summarize: true });
+  await until(() => primary.length === 2, "tree reaches the actual summarizer");
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "old advise tool runs during summarization");
+  assert.equal(primary.length, 2, "no corrective provider call while navigation is pending");
+  assert.equal(session.isStreaming, false, "no primary wakeup while navigation is pending");
+  assert.ok(!hasAdvice(session, "BLOCKER_DURING_TREE"));
+  if (cancel) session.abortBranchSummary();
+  summary.resolve();
+  const result = await navigation;
+  assert.equal(result.cancelled, cancel);
+  assert.equal(session.sessionManager.getLeafId() === originalLeaf, cancel);
+  if (!cancel) assert.match(result.summaryEntry?.summary ?? "", /BRANCH_SUMMARY$/);
+  await session.prompt("AFTER_TREE");
+  await until(() => primary.some(call => contains(call, "BLOCKER_AFTER_TREE")), "new review can still wake the primary");
+  await session.waitForIdle();
+  assert.equal(primary.length, 4);
+  assert.ok(primary.every(call => !contains(call, "BLOCKER_DURING_TREE")));
+  assert.equal(contains(primary[2], "ORIGINAL_BRANCH"), cancel);
   assert.deepEqual(errors, []);
 });

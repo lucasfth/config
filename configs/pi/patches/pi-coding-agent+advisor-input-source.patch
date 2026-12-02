@@ -1,15 +1,25 @@
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
-@@ -120,6 +120,8 @@
+@@ -120,6 +120,10 @@
      _steeringMessages = [];
      /** Tracks pending follow-up messages for UI display. Removed when delivered. */
      _followUpMessages = [];
 +    // Input provenance is only needed at delivery, not in persisted/model messages.
 +    _userInputSources = new WeakMap();
++    _advisoryGeneration = 0;
++    _advisoryGuards = new WeakMap();
      /** Queued user messages whose images are normalized when they are delivered. */
      _queuedMessagesWithImages = new WeakSet();
      /** Messages queued to be included with the next user prompt as context ("asides"). */
-@@ -984,6 +986,7 @@
+@@ -788,6 +792,7 @@
+         // When a user message starts, check if it's from either queue and remove it BEFORE emitting
+         // This ensures the UI sees the updated queue state
+         if (event.type === "message_start" && event.message.role === "user") {
++            this._advisoryGeneration++;
+             this._overflowRecoveryAttempted = false;
+             const messageText = contentText(event.message.content, "");
+             // Check steering queue first
+@@ -984,6 +989,7 @@
              const extensionEvent = {
                  type: "message_start",
                  message: event.message,
@@ -17,7 +27,31 @@
              };
              await this._extensionRunner.emit(extensionEvent);
          }
-@@ -1575,11 +1578,13 @@
+@@ -1519,7 +1525,13 @@
+         // are dropped, so a tool that never registers does not stay pending.
+         this._pendingToolNames.clear();
+         try {
+-            await this.agent.prompt(messages);
++            if (trigger.messageType === "custom" && this._advisoryGuards.get(trigger.message)?.() === false) {
++                if (!this.agent.hasQueuedMessages()) return;
++                await this.agent.continue();
++            }
++            else {
++                await this.agent.prompt(messages);
++            }
+             while (!this._agentRunAbortRequested) {
+                 if (await this._handlePostAgentRun()) {
+                     if (this._agentRunAbortRequested)
+@@ -1568,21 +1580,24 @@
+             result.systemPromptOptions.selectedTools = this.getActiveToolNames();
+         const messages = [];
+         if (trigger.messageType === "custom") {
+-            messages.push(trigger.message);
++            const guard = this._advisoryGuards.get(trigger.message);
++            if (!guard || guard()) messages.push(trigger.message);
+         }
+         else {
+             // Normalize images after before_agent_start so extension-driven model selection
              // determines the resize profile used for the request and history.
              const normalized = await this._normalizePromptImages(trigger.images);
              const text = normalized.hints.length > 0 ? `${trigger.prompt}\n\n${normalized.hints.join("\n")}` : trigger.prompt;
@@ -32,8 +66,12 @@
 +            messages.push(userMessage);
          }
          // Inject any pending "nextTurn" messages as context alongside the starting message
-         messages.push(...this._pendingNextTurnMessages);
-@@ -1742,7 +1747,8 @@
+-        messages.push(...this._pendingNextTurnMessages);
++        messages.push(...this._pendingNextTurnMessages.filter(message => this._advisoryGuards.get(message)?.() !== false));
+         this._pendingNextTurnMessages = [];
+         for (const msg of result.messages) {
+             messages.push({
+@@ -1742,7 +1757,8 @@
          const expandPromptTemplates = options?.expandPromptTemplates ?? true;
          const preflightResult = options?.preflightResult;
          // Emit input event for extension interception (before skill/template expansion)
@@ -43,7 +81,7 @@
          if (!processedInput) {
              preflightResult?.("handled");
              return undefined;
-@@ -1760,10 +1766,10 @@
+@@ -1760,10 +1776,10 @@
                  throw new Error("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
              }
              if (options.streamingBehavior === "followUp") {
@@ -56,7 +94,7 @@
              }
              preflightResult?.("queued");
              return undefined;
-@@ -1783,7 +1789,7 @@
+@@ -1783,7 +1799,7 @@
              }
              throw new Error(formatNoApiKeyFoundMessage(this.model.provider));
          }
@@ -65,7 +103,7 @@
      }
      /**
       * Try to execute an extension command. Returns true if command was found and executed.
-@@ -1852,10 +1858,10 @@
+@@ -1852,10 +1868,10 @@
          let expandedText = this._expandSkillCommand(processedInput.text);
          expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
          if (behavior === "steer") {
@@ -78,16 +116,17 @@
          }
          return "queued";
      }
-@@ -1885,7 +1891,7 @@
+@@ -1885,7 +1901,8 @@
      /**
       * Internal: Queue a steering message (already expanded, no extension command check).
       */
 -    async _queueSteer(text, images) {
 +    async _queueSteer(text, images, inputSource) {
++        this._advisoryGeneration++;
          this._steeringMessages.push(text);
          this._emitQueueUpdate();
          const content = [{ type: "text", text }];
-@@ -1895,12 +1901,13 @@
+@@ -1895,12 +1912,14 @@
          const message = { role: "user", content, timestamp: Date.now() };
          if (images?.length)
              this._queuedMessagesWithImages.add(message);
@@ -99,10 +138,11 @@
       */
 -    async _queueFollowUp(text, images) {
 +    async _queueFollowUp(text, images, inputSource) {
++        this._advisoryGeneration++;
          this._followUpMessages.push(text);
          this._emitQueueUpdate();
          const content = [{ type: "text", text }];
-@@ -1910,6 +1917,7 @@
+@@ -1910,6 +1929,7 @@
          const message = { role: "user", content, timestamp: Date.now() };
          if (images?.length)
              this._queuedMessagesWithImages.add(message);
@@ -110,6 +150,63 @@
          this.agent.followUp(message);
      }
      /** Replace a queued user message's images in place with normalized ones, appending hints to its text. */
+@@ -1953,6 +1973,12 @@
+      * @param options.deliverAs Delivery mode: "steer", "followUp", or "nextTurn"
+      */
+     async sendCustomMessage(message, options) {
++        // Advisory is speculative: user input and branch changes take priority.
++        const generation = this._advisoryGeneration;
++        const isCurrent = message.customType === "advisory" ? () =>
++            generation === this._advisoryGeneration && !this._branchSummaryAbortController &&
++            !this._promptPreflightCount && !this.pendingMessageCount : undefined;
++        if (isCurrent && !isCurrent()) return;
+         const appMessage = {
+             role: "custom",
+             customType: message.customType,
+@@ -1962,20 +1988,23 @@
+             details: message.details,
+             timestamp: Date.now(),
+         };
++        if (isCurrent) this._advisoryGuards.set(appMessage, isCurrent);
+         if (options?.deliverAs === "nextTurn") {
+             this._pendingNextTurnMessages.push(appMessage);
+         }
+         else if (this.isStreaming && options?.triggerTurn !== false) {
+             if (options?.deliverAs === "followUp") {
+-                this.agent.followUp(appMessage);
++                this.agent.followUp(appMessage, isCurrent);
+             }
+             else {
+-                this.agent.steer(appMessage);
++                this.agent.steer(appMessage, isCurrent);
+             }
+         }
+         else if (options?.triggerTurn) {
+             if (this._isEmittingAgentSettled) {
+-                this._deferredSettledActions.push(async () => await this.sendCustomMessage(message, options));
++                this._deferredSettledActions.push(async () => {
++                    if (!isCurrent || isCurrent()) await this.sendCustomMessage(message, options);
++                });
+                 return;
+             }
+             await this._startRun({ messageType: "custom", message: appMessage });
+@@ -2007,7 +2036,7 @@
+         const pending = this._pendingCustomMessages;
+         this._pendingCustomMessages = [];
+         for (const appMessage of pending) {
+-            this._appendCustomMessage(appMessage);
++            if (this._advisoryGuards.get(appMessage)?.() !== false) this._appendCustomMessage(appMessage);
+         }
+     }
+     /**
+@@ -3406,6 +3435,7 @@
+         };
+         // Set up abort controller for summarization
+         const abortController = new AbortController();
++        this._advisoryGeneration++;
+         this._branchSummaryAbortController = abortController;
+         try {
+             let extensionSummary;
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts
 @@ -865,6 +865,8 @@
