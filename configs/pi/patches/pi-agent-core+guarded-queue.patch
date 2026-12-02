@@ -97,7 +97,7 @@
 +                    currentContext.messages.push(message);
 +                    newMessages.push(message);
 +                    // Tool-declaration updates synthesized above are not a reason to issue a request.
-+                    if (drained.has(message)) deliveredCount++;
++                    if (drained.has(message) && message.role !== "system") deliveredCount++;
 +                }
 +                // Pick up whatever superseded a dropped message before the next request.
 +                toDeliver = dropped ? ((await config.getSteeringMessages?.()) || []) : [];
