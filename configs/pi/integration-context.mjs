@@ -50,6 +50,8 @@ try {
   assert.ok(!advertised.includes('eval'));
   assert.ok(advertised.includes('skill_lookup'), 'Provider receives the skill lookup schema');
   const prompt = request.messages.filter(message=>message.role==='system'||message.role==='developer').map(message=>typeof message.content==='string'?message.content:JSON.stringify(message.content)).join('\n');
+  assert.ok(prompt.includes('Carry Lucas\'s scoped approval through CI waits'), 'Scoped approval continuity reaches the provider');
+  assert.ok(prompt.includes('Never commit/push, activate/deploy systems or reconnect devices without explicit current approval'), 'Existing approval gate still reaches the provider');
   const metadata = prompt.match(/<skills>[\s\S]*?<\/skills>/)?.[0] ?? '';
   const skills = resourceLoader.getSkills().skills.filter(skill => !skill.disableModelInvocation);
   for (const { name, description, filePath } of skills) {
