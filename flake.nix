@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Match the reviewed Loki gateway/dashboard release (Hermes v0.23.0).
-    hermes-agent.url = "github:NousResearch/hermes-agent/2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19";
+    # Match the Loki gateway/dashboard release (Hermes v0.23.6).
+    hermes-agent.url = "github:NousResearch/hermes-agent/a6d60eda2aa6d0bf59189a79647ca8e35600a141";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -25,6 +25,24 @@
   }: let
     lib = nixpkgs.lib;
     mkHost = path: import path;
+
+    hermesAgentFor = system: let
+      pkgs = hermes-agent.inputs.nixpkgs.legacyPackages.${system};
+      upstream = hermes-agent.packages.${system}.default;
+    in
+      # v0.23.6's shared pnpm store hash does not match on Apple Silicon.
+      # Keep the upstream lockfile and pin the Darwin store separately.
+      upstream.override {
+        callPackage = path: args:
+          pkgs.callPackage path (args
+            // lib.optionalAttrs (toString path == "${hermes-agent}/nix/lib.nix") {
+              fetchPnpmDeps = attrs:
+                pkgs.fetchPnpmDeps (attrs
+                  // {
+                    hash = "sha256-w9iAUM/4/ASx8XT5+Fx92PyfwRwplpmleWX5JrUbT7s=";
+                  });
+            });
+      };
 
     mkDarwin = hostname: let
       host = mkHost ./nix/hosts/${hostname};
@@ -58,11 +76,11 @@
             ];
             home-manager.extraSpecialArgs = {
               flakeDir = self;
-              hermesDesktop = hermes-agent.packages.${host.system}.desktop;
+              hermesDesktop = (hermesAgentFor host.system).hermesDesktop;
               hermesDesktopIcon = "${hermes-agent}/apps/desktop/assets/icon.icns";
               # Same electron and agent the upstream desktop wrapper uses.
               hermesElectron = hermes-agent.inputs.nixpkgs.legacyPackages.${host.system}.electron;
-              hermesAgent = hermes-agent.packages.${host.system}.default;
+              hermesAgent = hermesAgentFor host.system;
               inherit (host) username hostname homeDirectory stateVersion;
             };
             home-manager.useUserPackages = true;
@@ -108,7 +126,7 @@
         ];
       };
   in {
-    packages.aarch64-darwin.hermes-desktop = hermes-agent.packages.aarch64-darwin.desktop;
+    packages.aarch64-darwin.hermes-desktop = (hermesAgentFor "aarch64-darwin").hermesDesktop;
 
     darwinConfigurations."lucas-macbook-pro" = mkDarwin "lucas-macbook-pro";
     darwinConfigurations."gimle" = mkDarwin "gimle";
