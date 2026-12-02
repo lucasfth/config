@@ -265,3 +265,80 @@ for (const cancel of [false, true]) test(`advisor cannot wake the primary during
   assert.equal(contains(primary[2], "ORIGINAL_BRANCH"), cancel);
   assert.deepEqual(errors, []);
 });
+
+test("advice dropped before the primary sees it does not suppress a later valid finding for the same issue", { timeout: 5000 }, async t => {
+  const first = gate(t);
+  const oldReview = gate(t);
+  const revokedTurn = gate(t);
+  const sameIssue = (note: string): AssistantMessage["content"] => [{
+    type: "toolCall", id: `fixture-${note}`, name: "advise",
+    arguments: { note, severity: "blocker", issueId: "SAME_ISSUE", evidence: "same evidence" },
+  }];
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 1) await first.promise;
+    if (attempt === 2) await revokedTurn.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async attempt => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [text("OVERFLOW"), "length"];
+    }
+    if (attempt === 2) return [sameIssue("DROPPED_SAME_ISSUE"), "toolUse"];
+    if (attempt === 4) return [sameIssue("FRESH_SAME_ISSUE"), "toolUse"];
+    return [text("REVIEWED")];
+  });
+  const run = session.prompt("OLD_APPROVAL");
+  await until(() => primary.length === 1, "primary reaches first request");
+  await session.steer("NEW_REVOCATION");
+  first.resolve();
+  await until(() => primary.length === 2 && advisor.length === 1, "revocation delivered while first review is in flight");
+  oldReview.resolve();
+  await until(() => advisor.length === 3, "old retry has executed its advise tool");
+  revokedTurn.resolve();
+  await run;
+  assert.ok(!hasAdvice(session, "DROPPED_SAME_ISSUE"));
+  await until(() => primary.some(call => contains(call, "FRESH_SAME_ISSUE")), "same-issue finding is delivered after the dropped one");
+  await session.waitForIdle();
+  assert.deepEqual(errors, []);
+});
+
+test("a blocker already drained for the next turn yields to a revocation queued during turn preparation", { timeout: 5000 }, async t => {
+  const oldReview = gate(t);
+  const ongoing = gate(t);
+  const preparing = gate(t);
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 2) await ongoing.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async attempt => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("DRAINED_STALE_BLOCKER"), "toolUse"];
+    }
+    return [text("REVIEWED")];
+  });
+  const agent = session.agent as unknown as { prepareNextTurnWithContext: (turn: unknown, signal?: AbortSignal) => Promise<unknown> };
+  const prepare = agent.prepareNextTurnWithContext.bind(agent);
+  let holdPreparation = false;
+  let preparationEntered = false;
+  agent.prepareNextTurnWithContext = async (turn, signal) => {
+    if (holdPreparation) { preparationEntered = true; await preparing.promise; }
+    return prepare(turn, signal);
+  };
+  await session.prompt("INITIAL_APPROVAL");
+  await until(() => advisor.length === 1, "old review starts");
+  const run = session.sendCustomMessage({ customType: "fixture", display: false, content: "Keep working" }, { triggerTurn: true });
+  await until(() => primary.length === 2, "primary stays busy");
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "blocker is queued while nothing newer exists");
+  holdPreparation = true;
+  ongoing.resolve();
+  await until(() => preparationEntered, "blocker has been drained and the next turn is preparing");
+  await session.steer("LATE_REVOCATION");
+  preparing.resolve();
+  await run;
+  await session.waitForIdle();
+  assert.ok(primary.some(call => contains(call, "LATE_REVOCATION")));
+  assert.ok(primary.every(call => !contains(call, "DRAINED_STALE_BLOCKER")), "drained stale advisory must not reach a provider request");
+  assert.ok(!hasAdvice(session, "DRAINED_STALE_BLOCKER"));
+  assert.deepEqual(errors, []);
+});
