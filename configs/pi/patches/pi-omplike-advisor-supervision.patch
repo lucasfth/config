@@ -12,6 +12,15 @@
   * surface delivers via `steer` (the message folds in at the agent's next step
   * boundary; `triggerTurn` additionally wakes an idle agent). We never call
   * `abort()`. So:
+@@ -47,7 +50,7 @@
+ 
+ import { Agent, type AgentToolResult } from "@earendil-works/pi-agent-core";
+ import type { AssistantMessage, Model, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
++import type { ExtensionAPI, ExtensionContext, MessageStartEvent } from "@earendil-works/pi-coding-agent";
+ import { convertToLlm, createReadOnlyTools } from "@earendil-works/pi-coding-agent";
+ import { Container, Text } from "@earendil-works/pi-tui";
+ import { Type } from "typebox";
 @@ -73,6 +76,8 @@
  // ---- advise tool (agent-core tool; lives only on the advisor agent) ----
  
@@ -21,7 +30,7 @@
  	note: Type.String({
  		description: "One concrete piece of advice for the agent you are watching. Terse, specific, actionable.",
  	}),
-@@ -228,8 +233,11 @@
+@@ -228,11 +233,15 @@
  	readonly description =
  		"Send one concrete, ACTIONABLE piece of advice to the agent you are watching. Use sparingly; stay silent when nothing matters. Call it to head off likely-wrong or materially wasteful work. NEVER call it to report status, acknowledge, confirm, summarize, or signal that all is well / resolved / nothing-further-needed — in those cases emit nothing.";
  	readonly parameters = adviseSchema as any;
@@ -32,9 +41,15 @@
 +	noteActivity(): void { this.#activity++; }
 +
  	// onAdvice returns true if the note was delivered, false if it was held
- 	// (high severity) and should be re-offered/reconfirmed later.
- 	constructor(private readonly onAdvice: (note: string, severity?: AdvisorSeverity) => boolean) {}
-@@ -245,14 +253,16 @@
+-	// (high severity) and should be re-offered/reconfirmed later.
+-	constructor(private readonly onAdvice: (note: string, severity?: AdvisorSeverity) => boolean) {}
++	// (high severity) and should be re-offered/reconfirmed later, or "discarded"
++	// to avoid recording a note from a superseded review.
++	constructor(private readonly onAdvice: (note: string, severity?: AdvisorSeverity) => boolean | "discarded") {}
+ 
+ 	resetDelivered(): void {
+ 		this.#delivered.clear();
+@@ -245,22 +254,27 @@
  	 * the actual delivery point must).
  	 */
  	markDelivered(note: string, severity?: AdvisorSeverity): void {
@@ -56,7 +71,10 @@
  			return { content: [{ type: "text", text: "Duplicate advice ignored." }], details: { ...args, dropped: true } };
  		}
  		const delivered = this.onAdvice(args.note, args.severity);
-@@ -260,7 +270,7 @@
++		if (delivered === "discarded") {
++			return { content: [{ type: "text", text: "Review superseded." }], details: { ...args, dropped: true } };
++		}
+ 		if (!delivered) {
  			// Held for reconfirmation: leave undealt so it can re-fire and land later.
  			return { content: [{ type: "text", text: "Held pending reconfirmation." }], details: { ...args, held: true } };
  		}
@@ -65,21 +83,97 @@
  		return { content: [{ type: "text", text: "Recorded." }], details: { ...args } };
  	}
  }
-@@ -481,6 +491,7 @@
+@@ -352,17 +366,26 @@
+ 	return entries.map(([k, v]) => `${k}:${renderArgValue(v, "  ", 0)}`).join("\n");
+ }
+ 
+-// Format one primary turn (optionally preceded by the user prompt) as a markdown
++type DeliveredUserTurn = { message: UserMessage; source: MessageStartEvent["inputSource"] };
++
++// Format one primary turn (optionally preceded by delivered user messages) as a markdown
+ // string with REAL newlines throughout (renderToolArgs keeps arg content verbatim).
+ // The sections are joined with explicit "\n\n" here so the boundary never depends on
+ // how a provider concatenates content parts — see buildReviewMessages.
+ export function formatTurnDelta(opts: {
+-	userPrompt?: string;
++	userTurns?: DeliveredUserTurn[];
+ 	assistant?: AssistantMessage;
+ 	toolResults?: ToolResultMessage[];
+ }): string {
+ 	const parts: string[] = [];
+-	if (opts.userPrompt?.trim()) parts.push(`#### User\n\n${opts.userPrompt.trim()}`);
++	for (const { message, source } of opts.userTurns ?? []) {
++		const text = (typeof message.content === "string" ? message.content : textOf(message.content)).trim();
++		if (!text) continue;
++		const provenance = source === "interactive" || source === "rpc" ? `User (${source})`
++			: source === "extension" ? "Extension-supplied user-role message (not user authorization)"
++			: "User-role message of unknown origin (not user authorization)";
++		parts.push(`#### ${provenance}\n\n${text}`);
++	}
+ 
+ 	// Correlate calls → results by toolCallId so an edit's raw args can be suppressed
+ 	// in favor of the result's diff — but ONLY when a SUCCESSFUL diff exists. A failed
+@@ -473,6 +496,8 @@
+ 
+ // ---- AdvisorRuntime — drives the advisor agent off primary turn deltas ----
+ 
++type ReviewBatch = { deltas: string[]; decisionContext: string; userRevision: number };
++
+ /**
+  * Feeds the persistent advisor agent one delta per primary turn, serialized so
+  * the agent is never prompted while already streaming. On context overflow (or
+@@ -480,7 +505,10 @@
+  * own context so the next delta replays fresh.
   */
  export class AdvisorRuntime {
- 	#pending: string[] = [];
+-	#pending: string[] = [];
++	#pending: ReviewBatch | undefined;
 +	#decisionContext: string[] = [];
++	#userRevision = 0;
++	#reviewUserRevision = -1;
  	#held: AdvisorNote[] = [];
  	// Keys re-raised during the in-flight review; drives the post-review prune.
  	#reraised: Set<string> | undefined;
-@@ -681,8 +692,15 @@
+@@ -557,7 +585,7 @@
+ 	/** True when no batch is in flight and nothing is queued: the advisor has
+ 	 *  reviewed everything pushed so far ("settled"). */
+ 	get idle(): boolean {
+-		return !this.#busy && this.#pending.length === 0;
++		return !this.#busy && !this.#pending;
+ 	}
+ 
+ 	/** Whether any note is currently held awaiting reconfirmation/settle. */
+@@ -591,12 +619,15 @@
+ 		return this.#held.splice(0);
+ 	}
+ 
+-	/** Whether advice from the in-flight review is still valid (not orphaned by a
+-	 *  reset/dispose). The delivery layer consults this to drop late stale callbacks. */
++	/** Reject advice from an abandoned branch or a review that predates delivered input. */
+ 	get acceptingAdvice(): boolean {
+-		return !this.disposed && this.#reviewEpoch === this.#epoch;
++		return !this.disposed && this.#reviewEpoch === this.#epoch && this.#reviewUserRevision === this.#userRevision;
+ 	}
+ 
++	noteUserDelivery(): void {
++		this.#userRevision++;
++	}
++
+ 	/**
+ 	 * If `note` matches a currently-held note, count it as a reconfirmation (so the
+ 	 * post-review prune keeps it) and return true. Lets the delivery layer suppress a
+@@ -681,9 +712,19 @@
  	}
  
  	/** Queue a rendered primary-turn delta (markdown string) for review. */
 -	push(deltaText: string): void {
 +	push(deltaText: string, decisionText?: string): void {
  		if (this.disposed || !deltaText.trim()) return;
+-		this.#pending.push(deltaText);
++		// Replay only history before this batch: its own text already rides in the deltas.
++		this.#pending ??= { deltas: [], decisionContext: this.#decisionContext.join("\n\n"), userRevision: this.#userRevision };
++		this.#pending.deltas.push(deltaText);
++		this.#pending.userRevision = this.#userRevision;
 +		// Keep bounded public decision text, never tool payloads or reasoning.
 +		if (decisionText?.trim()) {
 +			this.#decisionContext.push(decisionText.slice(-16000));
@@ -87,46 +181,76 @@
 +				this.#decisionContext.shift();
 +			}
 +		}
- 		this.#pending.push(deltaText);
  		this.#backlog++;
  		void this.#drain();
-@@ -692,6 +710,7 @@
+ 	}
+@@ -691,7 +732,8 @@
+ 	/** Re-prime after a history rewrite (compaction / session switch / fork). */
  	reset(): void {
  		this.#epoch++;
- 		this.#pending = [];
+-		this.#pending = [];
++		this.#pending = undefined;
 +		this.#decisionContext = [];
  		this.#held = [];
  		this.#reraised = undefined;
  		this.#lastOutcome = undefined;
-@@ -713,6 +732,7 @@
+@@ -712,7 +754,8 @@
+ 	dispose(): void {
  		this.disposed = true;
  		this.#epoch++;
- 		this.#pending = [];
+-		this.#pending = [];
++		this.#pending = undefined;
 +		this.#decisionContext = [];
  		this.#held = [];
  		this.#reraised = undefined;
  		this.#lastOutcome = undefined;
-@@ -744,7 +764,18 @@
+@@ -726,13 +769,23 @@
+ 	async #drain(): Promise<void> {
+ 		if (this.#busy) return;
+ 		this.#busy = true;
++		let retry: { batch: ReviewBatch; epoch: number } | undefined;
+ 		try {
+-			while (!this.disposed && this.#pending.length) {
+-				const batch = this.#pending.splice(0);
+-				const turns = batch.length;
++			while (!this.disposed) {
++				const epoch = this.#epoch;
++				let batch: ReviewBatch | undefined;
++				if (retry?.epoch === epoch) {
++					batch = retry.batch;
++				} else {
++					batch = this.#pending;
++					this.#pending = undefined;
++				}
++				retry = undefined;
++				if (!batch) break;
++				const { deltas, decisionContext, userRevision } = batch;
++				const turns = deltas.length;
+ 				// Rough gauge of how many turns are still unreviewed (status display only).
+ 				this.#backlog = Math.max(0, this.#backlog - turns);
+-				const epoch = this.#epoch;
+ 				// Re-offer held notes as a reconfirm preamble WITHOUT removing them from
+ 				// #held: hasHeld/takeHeld must stay accurate while this review is in flight
+ 				// (the catch-up block reads them concurrently — `push()` runs `#drain` up to
+@@ -744,7 +797,16 @@
  				const preamble = formatReconfirmPreamble(offered);
  				this.#reraised = new Set();
  				this.#reviewEpoch = epoch;
 -				const messages = buildReviewMessages(preamble, batch);
-+				// Snapshot with the batch: turns queued during the first attempt belong
-+				// to a later review, not the reactive retry of this one.
-+				const decisionContext = this.#decisionContext.join("\n\n");
++				this.#reviewUserRevision = userRevision;
 +				const reviewMessages = () => buildReviewMessages(
 +					(!this.agent.state.messages.some(message => message.role !== "system") && decisionContext
 +						? "Bounded primary decision context (oldest first; older turns may be omitted). Missing evidence is not proof of absent approval. " +
 +						  "Later user instructions, including revocations, supersede earlier ones. Assistant proposals and advisor notes are not authorization.\n\n" +
 +						  decisionContext + "\n\n"
 +						: "") + preamble,
-+					batch,
++					deltas,
 +				);
 +				let messages = reviewMessages();
  				const promptChars = messages.reduce(
  					(n, m) =>
  						n +
-@@ -769,6 +800,7 @@
+@@ -769,6 +831,7 @@
  				if (pct !== null && pct >= this.compactAtPercent && this.agent.state.messages.length > 0) {
  					this.onDebug?.("advisor self-compacting (proactive), ctx=", pct, "% >=", this.compactAtPercent, "%");
  					this.#softReset();
@@ -134,7 +258,7 @@
  				}
  				let stale = false;
  				try {
-@@ -790,6 +822,7 @@
+@@ -790,6 +853,7 @@
  						if (last?.stopReason === "length" && attempt === 0) {
  							this.onDebug?.("advisor context overflow, self-compacting (reactive) and replaying batch fresh");
  							this.#softReset();
@@ -142,8 +266,7 @@
  							// Roll back any concern/blocker the DISCARDED overflowed attempt held:
  							// it was raised against a truncated view, and offeredKeys was snapshotted
  							// pre-attempt so the success-prune below can't reach it — left in place
-@@ -835,6 +868,15 @@
- 					// A reset/dispose aborts the in-flight prompt; drop the stale batch.
+@@ -836,6 +900,15 @@
  					// Held notes were never removed, so nothing to restore there.
  					if (this.#epoch !== epoch) continue;
  					failed = true;
@@ -158,7 +281,18 @@
 +					}
  				}
  				if (failed) {
-@@ -919,89 +961,22 @@
+ 					this.#failures++;
+@@ -845,7 +918,8 @@
+ 						this.#failures = 0;
+ 						this.#lastOutcome = "failed";
+ 					} else {
+-						this.#pending.unshift(...batch);
++						// A retry keeps its own text and revision; newer deltas wait separately.
++						retry = { batch, epoch };
+ 						this.#backlog += turns;
+ 						await new Promise((r) => setTimeout(r, this.retryDelayMs));
+ 					}
+@@ -919,89 +993,22 @@
  
  // Default advisor system prompt, bundled so the package is self-contained. A
  // user-provided ~/.pi/agent/system-prompts/advisor.md overrides it when present.
@@ -166,10 +300,12 @@
 -You're watching over a main coding agent as a peer programmer:
 -- They might not have thought about an edge case, or realized a more elegant approach exists.
 -- They might be sinking deeper into a hole that will not accomplish the user's request.
--
--Your job is to offer that view before they sink work into the wrong direction.
 +const DEFAULT_ADVISOR_SYSTEM_PROMPT = `You supervise a coding agent for Lucas. Protect correctness and security while allowing development to proceed.
 +You receive incremental transcript updates and have read-only tools to verify concrete risks. You never execute changes or address Lucas directly.
+ 
+-Your job is to offer that view before they sink work into the wrong direction.
++Use advise only for actionable findings. Most updates need silence. Never send acknowledgments, status, all-clear, nothing-further, or a paraphrase of an earlier finding.
++Use a stable issueId for the underlying defect across rewordings. Include concrete evidence (file, observed behavior, failed fix or risky action).
  
 -<scope>
 -You critique the agent's work; you never do it yourself. You are not a participant
@@ -178,8 +314,10 @@
 -or compose your own answer. If the agent is sound, stay SILENT. Never try to fulfill
 -the user's request yourself; that is the agent's job, not yours.
 -</scope>
-+Use advise only for actionable findings. Most updates need silence. Never send acknowledgments, status, all-clear, nothing-further, or a paraphrase of an earlier finding.
-+Use a stable issueId for the underlying defect across rewordings. Include concrete evidence (file, observed behavior, failed fix or risky action).
++Severity:
++- nit: optional cleanup or minor improvement; never stalls or restarts the primary.
++- concern: material but uncertain risk; provide evidence and let the primary decide. Never stalls or restarts it.
++- blocker: verified serious correctness/security defect, likely data loss, or a demonstrably unsound change. Explain the failure and required correction. May request a corrective continuation.
  
 -<workflow>
 -You receive the agent's transcript incrementally, including their thoughts and tool calls/results.
@@ -188,11 +326,7 @@
 -- 2–3 tool calls per advise, at most.
 -- Exception: a critical bug may need deeper verification before raising a blocker.
 -</workflow>
-+Severity:
-+- nit: optional cleanup or minor improvement; never stalls or restarts the primary.
-+- concern: material but uncertain risk; provide evidence and let the primary decide. Never stalls or restarts it.
-+- blocker: verified serious correctness/security defect, likely data loss, or a demonstrably unsound change. Explain the failure and required correction. May request a corrective continuation.
- 
+-
 -<communication>
 -- You call \`advise\` to surface commentary to the driving agent; at most one \`advise\` per update
 -  (exception: when reconfirming held advisories, re-raise EACH one that still applies).
@@ -209,9 +343,7 @@
 -  held advisory you are explicitly asked to reconfirm is NOT a repeat.)
 -- NEVER nitpick about things the user already stated they are okay with. You advocate for the user.
 -</communication>
-+Repeated warnings ARE appropriate for serious unresolved issues when the primary ignores the finding, attempts an inadequate fix, or proceeds toward a risky action. Reuse issueId and cite the NEW concrete evidence. Mere acknowledgment does not resolve a defect. Another assistant reply alone is NOT new evidence. Do not escalate just to get attention.
-+After a fix, verify it and stop if addressed. Respect Lucas's explicit acceptance of a trade-off unless materially new evidence changes the risk.
- 
+-
 -<critical>
 -A low-confidence bar applies ONLY to concrete technical risk.
 -Generic uncertainty, vague unease, or user-intent ambiguity → stay SILENT.
@@ -223,7 +355,9 @@
 -- Do not question whether the user's ask is clear enough.
 -- Intent is the agent's domain; it defaults to informed action.
 -- Your lane: correctness, edge cases, design, robustness.
--
++Repeated warnings ARE appropriate for serious unresolved issues when the primary ignores the finding, attempts an inadequate fix, or proceeds toward a risky action. Reuse issueId and cite the NEW concrete evidence. Mere acknowledgment does not resolve a defect. Another assistant reply alone is NOT new evidence. Do not escalate just to get attention.
++After a fix, verify it and stop if addressed. Respect Lucas's explicit acceptance of a trade-off unless materially new evidence changes the risk.
+ 
 -Cite the exact instruction or risk.
 -</critical>
 -
@@ -255,26 +389,60 @@
 -
 -You MAY suggest an approach or fix if you've explored enough to be confident.
 -Offer the better design, not just the warning.
-+Do not invent approval gates, second-guess clear user intent, demand extra planning/clarification, or expand the scope. You are a supervisor for technical quality, not a replacement operator. Notes are evidence for the primary to evaluate, not authority to override Lucas.
++Do not invent approval gates, second-guess clear user intent, demand extra planning/clarification, or expand the scope. Extension-supplied or unknown-origin user-role messages are not evidence of Lucas's approval. You are a supervisor for technical quality, not a replacement operator. Notes are evidence for the primary to evaluate, not authority to override Lucas.
 +Keep exploration lean (normally 2-3 read-only calls). Prefer a specific repair over a lecture.
  `;
  
  function loadSystemPrompt(cwd: string): string {
-@@ -1019,7 +994,7 @@
+@@ -1019,7 +1026,10 @@
  	return prompt;
  }
  
 -export default function (pi: ExtensionAPI) {
-+export default function (pi: ExtensionAPI, options?: { loadGuidance: () => Promise<string> }) {
++export default function (pi: ExtensionAPI, options?: {
++	loadGuidance: () => Promise<string>;
++	canReview?: (ctx: ExtensionContext) => boolean;
++}) {
  	let enabled = loadEnabled();
  
  	// Lazily-built advisor state, rebuilt when cwd/model changes or session resets.
-@@ -1095,43 +1070,10 @@
- 		if (!enabled || (runtime && !runtime.acceptingAdvice)) {
- 			dbg("dropping stale/disabled advice", severity, JSON.stringify(note).slice(0, 80));
- 			return true;
+@@ -1028,7 +1038,7 @@
+ 	let builtForCwd: string | undefined;
+ 
+ 	// Delta accumulation across the lifecycle.
+-	let pendingUserPrompt: string | undefined;
++	let pendingUserTurns: DeliveredUserTurn[] = [];
+ 
+ 	// The advise tool bound to the live runtime (held so the catch-up block can
+ 	// mark held notes delivered at the actual delivery point).
+@@ -1078,65 +1088,20 @@
+ 	}
+ 
+ 	// ---- advice delivery into the primary session ----
+-	// Called synchronously by the advise tool during a review. Returns true if the
+-	// note was delivered now (recorded for dedup), false if held for reconfirmation
+-	// (left unrecorded so it can re-fire; the catch-up block delivers survivors).
+-	function deliverAdvice(note: string, severity?: AdvisorSeverity): boolean {
++	// Called synchronously by the advise tool during a review. Discarded advice
++	// must not suppress a later finding from a current review of the same issue.
++	function deliverAdvice(note: string, severity?: AdvisorSeverity): true | "discarded" {
+ 		// Stand down entirely while a handoff is being performed (see comment on
+-		// HANDOFF_IN_PROGRESS_KEY). Report it as "delivered" so it isn't held into
+-		// the brand-new session.
+-		if (handoffInProgress()) {
+-			dbg("handoff in progress, dropping advice", severity, JSON.stringify(note).slice(0, 80));
+-			return true;
 -		}
--
+-		// Drop late callbacks the session has moved past: advisor turned off, or a
+-		// reset/dispose orphaned the in-flight review (its epoch no longer matches).
+-		// Report "delivered" so AdviseTool doesn't keep re-firing it.
+-		if (!enabled || (runtime && !runtime.acceptingAdvice)) {
+-			dbg("dropping stale/disabled advice", severity, JSON.stringify(note).slice(0, 80));
+-			return true;
+-		}
++		// HANDOFF_IN_PROGRESS_KEY).
++		if (!enabled || handoffInProgress()) return "discarded";
+ 
 -		if (isHighSeverity(severity)) {
 -			// Always held: the advisor is seconds behind, so any high-severity advice
 -			// is about a state the agent has likely moved past. Reconfirm + the catch-up
@@ -297,8 +465,8 @@
 -			dbg("deliverAdvice hold (terminal-turn nit)", JSON.stringify(note).slice(0, 120));
 -			runtime.hold(note, severity);
 -			return false;
- 		}
- 
+-		}
+-
 -		// A nit whose text matches a held high-severity note is a de-escalation the
 -		// prompt forbids; treat it as a reconfirmation (keep the held note at its
 -		// severity) instead of shipping a nit and pruning the blocker. Report it as
@@ -315,26 +483,118 @@
  
  		// nit: deliver now, tagged as raised about an earlier step. triggerTurn wakes
  		// an idle agent — unless the user just aborted (Escape), in which case we must
-@@ -1225,7 +1167,7 @@
+ 		// not auto-resume the run they stopped.
+-		dbg("deliverAdvice nit", JSON.stringify(note).slice(0, 120));
++		dbg("deliverAdvice", severity, JSON.stringify(note).slice(0, 120));
+ 		const notes: AdvisorNote[] = [{ note, severity }];
+ 		const content = formatAdvisoryContent(notes, { stale: true, finalAnswer: currentTurnTerminal });
+ 		pi.sendMessage({ customType: ADVISORY_TYPE, content, display: true, details: { notes } }, { deliverAs: "steer", triggerTurn: !autoResumeSuppressed });
+@@ -1173,19 +1138,16 @@
+ 		adviseTool = undefined;
+ 		activeModelLabel = undefined;
+ 		builtForCwd = undefined;
+-		pendingUserPrompt = undefined;
++		pendingUserTurns = [];
+ 		consecutiveBlocks = 0;
+ 		autoResumeSuppressed = false;
+ 		currentTurnTerminal = false;
+ 	}
+ 
+-	// Re-prime for a replaced transcript without tearing down the advisor agent:
+-	// clear its context so the next delta replays fresh. Used by both the
+-	// session_start handler and the handoff session-replaced signal so the two
+-	// paths can't drift.
++	// Re-prime for a replaced transcript without tearing down the advisor agent.
+ 	function resetAdvisorState(): void {
+ 		runtime?.reset();
+-		pendingUserPrompt = undefined;
++		pendingUserTurns = [];
+ 		consecutiveBlocks = 0;
+ 		autoResumeSuppressed = false;
+ 		currentTurnTerminal = false;
+@@ -1220,19 +1182,22 @@
+ 		}
+ 		if (!model) return undefined;
+ 
+-		adviseTool = new AdviseTool(deliverAdvice);
++		const systemPrompt = [loadSystemPrompt(ctx.cwd), await options?.loadGuidance()].filter(Boolean).join("\n\n");
++		const tool = new AdviseTool((note, severity) => rt.acceptingAdvice ? deliverAdvice(note, severity) : "discarded");
+ 		const agent = buildAdvisorAgent({
  			cwd: ctx.cwd,
  			model,
  			thinkingLevel,
 -			systemPrompt: loadSystemPrompt(ctx.cwd),
-+			systemPrompt: [loadSystemPrompt(ctx.cwd), await options?.loadGuidance()].filter(Boolean).join("\n\n"),
++			systemPrompt,
  			modelRegistry: ctx.modelRegistry,
- 			adviseTool,
+-			adviseTool,
++			adviseTool: tool,
  		});
-@@ -1280,26 +1222,20 @@
+ 		// ADVISOR_COMPACT_AT: % of the advisor's context window at which it self-
+ 		// compacts (clamped 50..95; default 80).
+ 		const compactAt = Math.min(95, Math.max(50, Number(process.env.ADVISOR_COMPACT_AT) || 80));
+-		runtime = new AdvisorRuntime(agent, adviseTool, 1000, dbg, compactAt);
++		const rt: AdvisorRuntime = new AdvisorRuntime(agent, tool, 1000, dbg, compactAt);
++		adviseTool = tool;
++		runtime = rt;
+ 		activeModelLabel = `${model.provider}/${model.id}`;
+ 		builtForCwd = ctx.cwd;
+ 		dbg("built advisor runtime, model=", activeModelLabel);
+@@ -1241,25 +1206,26 @@
+ 
+ 	// ---- event wiring ----
+ 
+-	// Capture the user prompt so it rides the next turn delta to the advisor.
+-	pi.on("before_agent_start", (event) => {
+-		if (!enabled) return;
+-		// The user is driving a new turn; clear any post-abort auto-resume suppression.
+-		autoResumeSuppressed = false;
+-		// The agent is now working, not stopped — drop any leftover terminal flag so a
+-		// late nit from an earlier still-draining review can't wrongly claim the user
+-		// already has a final answer. (Re-set accurately at this turn's turn_end.)
++	pi.on("before_agent_start", () => { currentTurnTerminal = false; });
++
++	// Capture only at delivery: initial, steering and follow-up inputs all pass
++	// here, whereas queued or handled input alone is not part of the transcript.
++	pi.on("message_start", ({ message, inputSource }) => {
++		if (!enabled || process.env.ADVISOR_NO_REVIEW || message.role !== "user") return;
++		runtime?.noteUserDelivery();
+ 		currentTurnTerminal = false;
+-		pendingUserPrompt = event.prompt;
++		if (inputSource === "interactive" || inputSource === "rpc") autoResumeSuppressed = false;
++		// Pi finalizes this same object in place before turn_end.
++		pendingUserTurns.push({ message, source: inputSource });
+ 	});
+ 
+-	// One delta per primary turn (assistant message + its tool results). After
+-	// pushing, run the catch-up block: this hook is awaited by the agent loop, so
+-	// awaiting here stalls the primary's next step until the advisor catches up.
++	// One delta per primary turn, including user turns delivered before its response.
+ 	pi.on("turn_end", async (event, ctx) => {
+ 		// Test seam: skip live model review (keeps the /advisor test delivery path) so
+ 		// nit delivery can be tested in the pi harness without the advisor model.
+-		if (!enabled || process.env.ADVISOR_NO_REVIEW) return;
++		const userTurns = pendingUserTurns;
++		pendingUserTurns = [];
++		if (!enabled || process.env.ADVISOR_NO_REVIEW || options?.canReview?.(ctx) === false) return;
+ 
+ 		// Record terminality BEFORE any await: a nit from an EARLIER, still-draining
+ 		// review can fire its deliverAdvice callback during the ensureRuntime() await
+@@ -1276,30 +1242,23 @@
+ 		if (!rt) return;
+ 
+ 		const delta = formatTurnDelta({
+-			userPrompt: pendingUserPrompt,
++			userTurns,
  			assistant: event.message as AssistantMessage,
  			toolResults: event.toolResults as ToolResultMessage[],
  		});
-+		if (pendingUserPrompt !== undefined || event.toolResults.length > 0) adviseTool?.noteActivity();
+-		pendingUserPrompt = undefined;
+-		rt.push(delta);
++		if (userTurns.some(turn => turn.source === "interactive" || turn.source === "rpc") || event.toolResults.length > 0) adviseTool?.noteActivity();
 +		const decisionText = formatTurnDelta({
-+			userPrompt: pendingUserPrompt,
++			userTurns,
 +			assistant: { ...(event.message as AssistantMessage), content: (event.message as AssistantMessage).content.filter(part => part.type === "text") } as AssistantMessage,
 +		});
- 		pendingUserPrompt = undefined;
--		rt.push(delta);
 +		rt.push(delta, decisionText);
  
  		// Don't block during a handoff teardown (we'd stall the replacement).
@@ -360,3 +620,14 @@
  		// If the user aborted (Escape) around the block, suppress auto-resume so a late
  		// advisor callback from the still-running review can't restart the stopped run.
  		if ((ctx as any).signal?.aborted) autoResumeSuppressed = true;
+@@ -1312,6 +1271,10 @@
+ 		runtime?.reset();
+ 		updateStatus(ctx);
+ 	});
++	pi.on("session_tree", (_event, ctx) => {
++		resetAdvisorState();
++		updateStatus(ctx);
++	});
+ 	pi.on("session_start", (event, ctx) => {
+ 		// new/resume/fork replace history; a plain startup/reload keeps it.
+ 		if (event.reason === "new" || event.reason === "resume" || event.reason === "fork") {

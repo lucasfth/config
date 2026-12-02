@@ -50,20 +50,21 @@ test("routine advice never starts a turn; blockers can interrupt once until prim
   try {
     await writeFile(join(dir, "modes.json"), JSON.stringify({ modes: { advisor: { provider: "test", modelId: "advisor" } } }));
     configuredAdvisorExtension(pi);
-    await emit("before_agent_start", { messageType: "user", prompt: "Work" });
+    await emit("message_start", { message: { role: "user", content: "Work" }, inputSource: "interactive" });
     for (const severity of ["concern", "nit", "blocker", "blocker"]) {
       await commands.get("advisor").handler(`test ${severity} concrete risk`, ctx);
     }
     assert.equal(sent.length, 4, "Even repeated serious findings remain visible");
     assert.deepEqual(sent.map(item => item.options.triggerTurn), [false, false, true, false]);
     assert.ok(!String(sent[0].message.content).includes("self-contained final answer"));
-    await emit("before_agent_start", { messageType: "custom" });
+    await emit("message_start", { message: { role: "custom", customType: "advisory" } });
+    await emit("message_start", { message: { role: "user", content: "Proceed" }, inputSource: "extension" });
     await commands.get("advisor").handler("test blocker still unresolved", ctx);
-    assert.equal(sent.at(-1)?.options.triggerTurn, false, "Advisory-only activity cannot rearm interruption");
+    assert.equal(sent.at(-1)?.options.triggerTurn, false, "Extension activity alone cannot rearm interruption");
     await emit("tool_result", { toolName: "edit", isError: false });
     await commands.get("advisor").handler("test blocker unsafe fix", ctx);
     assert.equal(sent.at(-1)?.options.triggerTurn, true, "New tool activity allows another serious warning");
-    await emit("before_agent_start", { messageType: "user", prompt: "Continue" });
+    await emit("message_start", { message: { role: "user", content: "Continue" }, inputSource: "rpc" });
     await commands.get("advisor").handler("test blocker ignored risk", ctx);
     assert.equal(sent.at(-1)?.options.triggerTurn, true, "A new user instruction rearms supervision");
     controller.abort();
