@@ -32,7 +32,16 @@
      }
      drain() {
          const drained = this.peek();
-@@ -184,12 +185,12 @@
+@@ -81,6 +82,8 @@
+         return drained;
+     }
+     clear() {
++        for (const entry of this.messages)
++            entry.isCurrent?.(true);
+         this.messages = [];
+     }
+ }
+@@ -184,12 +187,12 @@
          return this.followUpQueue.mode;
      }
      /** Queue a message to be injected after the current assistant turn finishes. */
@@ -49,7 +58,7 @@
      }
      /** Remove all queued steering messages. */
      clearSteeringQueue() {
-@@ -340,6 +341,7 @@
+@@ -340,6 +343,7 @@
                  return this.steeringQueue.drain();
              },
              getFollowUpMessages: async () => this.followUpQueue.drain(),
@@ -59,13 +68,14 @@
      async runWithLifecycle(executor) {
 --- a/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
 +++ b/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
-@@ -112,6 +112,9 @@
-                 // Preparation can be long-running (for example, compaction). Pick up steering
-                 // queued while it ran. Only poll again if the earlier poll returned nothing;
-                 // otherwise one-at-a-time mode would deliver two messages in this turn.
-+                // Messages drained before preparation may have been superseded meanwhile.
-+                if (config.isMessageCurrent)
-+                    pendingMessages = pendingMessages.filter(message => config.isMessageCurrent(message));
-                 if (pendingMessages.length === 0) {
-                     pendingMessages = (await config.getSteeringMessages?.()) || [];
-                 }
+@@ -118,7 +118,10 @@
+                 await emit({ type: "turn_start" });
+             }
+             // Process prepared and queued messages before the next assistant response.
++            // Re-check freshness after every awaited hook: a drained message may have been superseded.
+             for (const message of declareToolChanges(currentContext, [...preparedMessages, ...pendingMessages])) {
++                if (config.isMessageCurrent && !config.isMessageCurrent(message))
++                    continue;
+                 await emit({ type: "message_start", message });
+                 await emit({ type: "message_end", message });
+                 currentContext.messages.push(message);

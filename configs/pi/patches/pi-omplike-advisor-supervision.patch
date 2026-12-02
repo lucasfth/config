@@ -427,7 +427,7 @@
  
  	// The advise tool bound to the live runtime (held so the catch-up block can
  	// mark held notes delivered at the actual delivery point).
-@@ -1078,68 +1096,27 @@
+@@ -1078,68 +1096,28 @@
  	}
  
  	// ---- advice delivery into the primary session ----
@@ -506,11 +506,12 @@
 +		// Fires (at most once) if the host drops this advice before the primary sees it.
 +		const dropId = `drop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 +		((globalThis as any)[Symbol.for("loki.advisor.drops")] ??= new Map<string, () => void>()).set(dropId, () => queueMicrotask(() => { if (offeredKey) adviseTool?.forget(offeredKey); }));
++		for (const k of ((globalThis as any)[Symbol.for("loki.advisor.drops")] ??= new Map<string, () => void>()).keys()) { if (((globalThis as any)[Symbol.for("loki.advisor.drops")] ??= new Map<string, () => void>()).size <= 64) break; ((globalThis as any)[Symbol.for("loki.advisor.drops")] ??= new Map<string, () => void>()).delete(k); }
 +		pi.sendMessage({ customType: ADVISORY_TYPE, content, display: true, details: { notes, dropId } }, { deliverAs: "steer", triggerTurn: !autoResumeSuppressed });
  		return true;
  	}
  
-@@ -1160,7 +1137,9 @@
+@@ -1160,7 +1138,9 @@
  		for (const n of notes) {
  			dbg("deliverHeld", n.severity, JSON.stringify(n.note).slice(0, 120));
  			const content = formatAdvisoryContent([n], { finalAnswer: currentTurnTerminal });
@@ -521,7 +522,7 @@
  			// Record at the real delivery point (onAdvice→false never recorded it), so a
  			// later same-or-lower-severity repeat is deduped.
  			adviseTool?.markDelivered(n.note, n.severity);
-@@ -1173,19 +1152,16 @@
+@@ -1173,19 +1153,16 @@
  		adviseTool = undefined;
  		activeModelLabel = undefined;
  		builtForCwd = undefined;
@@ -544,7 +545,7 @@
  		consecutiveBlocks = 0;
  		autoResumeSuppressed = false;
  		currentTurnTerminal = false;
-@@ -1220,19 +1196,22 @@
+@@ -1220,19 +1197,22 @@
  		}
  		if (!model) return undefined;
  
@@ -571,7 +572,7 @@
  		activeModelLabel = `${model.provider}/${model.id}`;
  		builtForCwd = ctx.cwd;
  		dbg("built advisor runtime, model=", activeModelLabel);
-@@ -1241,25 +1220,26 @@
+@@ -1241,25 +1221,26 @@
  
  	// ---- event wiring ----
  
@@ -611,7 +612,7 @@
  
  		// Record terminality BEFORE any await: a nit from an EARLIER, still-draining
  		// review can fire its deliverAdvice callback during the ensureRuntime() await
-@@ -1276,30 +1256,23 @@
+@@ -1276,30 +1257,23 @@
  		if (!rt) return;
  
  		const delta = formatTurnDelta({
@@ -652,7 +653,7 @@
  		// If the user aborted (Escape) around the block, suppress auto-resume so a late
  		// advisor callback from the still-running review can't restart the stopped run.
  		if ((ctx as any).signal?.aborted) autoResumeSuppressed = true;
-@@ -1310,6 +1283,10 @@
+@@ -1310,6 +1284,10 @@
  	// Re-prime the advisor when the primary transcript is rewritten.
  	pi.on("session_compact", (_event, ctx) => {
  		runtime?.reset();
