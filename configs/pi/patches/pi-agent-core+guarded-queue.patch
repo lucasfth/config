@@ -68,25 +68,39 @@
      async runWithLifecycle(executor) {
 --- a/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
 +++ b/node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js
-@@ -118,7 +118,20 @@
+@@ -118,11 +118,30 @@
                  await emit({ type: "turn_start" });
              }
              // Process prepared and queued messages before the next assistant response.
 -            for (const message of declareToolChanges(currentContext, [...preparedMessages, ...pendingMessages])) {
+-                await emit({ type: "message_start", message });
+-                await emit({ type: "message_end", message });
+-                currentContext.messages.push(message);
+-                newMessages.push(message);
 +            // Re-check freshness after every awaited hook: a drained message may have been superseded.
 +            let toDeliver = [...preparedMessages, ...pendingMessages];
-+            if (config.isMessageCurrent) {
-+                const fresh = toDeliver.filter(message => config.isMessageCurrent(message));
-+                if (fresh.length !== toDeliver.length) {
-+                    // Something was superseded while hooks ran: pick up whatever superseded it.
-+                    toDeliver = [...fresh, ...((await config.getSteeringMessages?.()) || [])].filter(message => !config.isMessageCurrent || config.isMessageCurrent(message));
-+                    if (!hasMoreToolCalls && toDeliver.length === 0) {
-+                        pendingMessages = [];
++            let deliveredCount = 0;
++            // Re-check each message immediately before emitting it: earlier lifecycle hooks are awaited,
++            // so a later advisory may have been superseded since the batch was drained.
++            while (toDeliver.length > 0) {
++                let dropped = false;
++                for (const message of declareToolChanges(currentContext, toDeliver)) {
++                    if (config.isMessageCurrent && !config.isMessageCurrent(message)) {
++                        dropped = true;
 +                        continue;
 +                    }
++                    await emit({ type: "message_start", message });
++                    await emit({ type: "message_end", message });
++                    currentContext.messages.push(message);
++                    newMessages.push(message);
++                    deliveredCount++;
 +                }
++                // Pick up whatever superseded a dropped message before the next request.
++                toDeliver = dropped ? ((await config.getSteeringMessages?.()) || []) : [];
 +            }
-+            for (const message of declareToolChanges(currentContext, toDeliver)) {
-                 await emit({ type: "message_start", message });
-                 await emit({ type: "message_end", message });
-                 currentContext.messages.push(message);
++            if (deliveredCount === 0 && !hasMoreToolCalls && (preparedMessages.length + pendingMessages.length) > 0) {
++                pendingMessages = [];
++                continue;
+             }
+             pendingMessages = [];
+             const requestUpdate = await config.prepareRequest?.({

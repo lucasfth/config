@@ -29,6 +29,7 @@ function gate(t: TestContext) {
 type Call = { messages: readonly Message[]; signal?: AbortSignal };
 type Script = (attempt: number, call: Call) => Promise<[AssistantMessage["content"], AssistantMessage["stopReason"]?]>;
 let turnStartHook: (() => Promise<void>) | undefined;
+let messageStartHook: ((message: unknown) => Promise<void>) | undefined;
 async function fixture(t: TestContext, primaryScript: Script, advisorScript: Script) {
   const dir = await mkdtemp(join(tmpdir(), "pi-advisor-hooks-"));
   const previous = process.env.PI_CODING_AGENT_DIR;
@@ -61,6 +62,7 @@ async function fixture(t: TestContext, primaryScript: Script, advisorScript: Scr
   const resourceLoader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, extensionFactories: [
     configuredAdvisorExtension,
     pi => pi.on("turn_start", async () => { await turnStartHook?.(); }),
+    pi => pi.on("message_start", async event => { await messageStartHook?.(event.message); }),
     pi => pi.on("input", event => event.text === "FOLLOWUP_RAW"
       ? { action: "transform", text: "FOLLOWUP_REVOCATION" } : undefined),
   ] });
@@ -410,5 +412,42 @@ test("a blocker drained for the next turn yields to a revocation queued during a
   assert.ok(primary.every(call => !contains(call, "Keep working") || contains(call, "HOOK_REVOCATION") || primary.indexOf(call) < 2),
     "no request may follow the dropped blocker without the revocation");
   assert.equal(primary.length, 3, "exactly one request follows the dropped blocker");
+  assert.deepEqual(errors, []);
+});
+
+test("a blocker behind another drained message is rechecked after that message's lifecycle hook", { timeout: 5000 }, async t => {
+  const oldReview = gate(t);
+  const ongoing = gate(t);
+  const hookGate = gate(t);
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 2) await ongoing.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async attempt => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("BATCH_STALE_BLOCKER"), "toolUse"];
+    }
+    return [text("REVIEWED")];
+  });
+  await session.prompt("INITIAL_APPROVAL");
+  await until(() => advisor.length === 1, "old review starts");
+  const run = session.sendCustomMessage({ customType: "fixture", display: false, content: "Keep working" }, { triggerTurn: true });
+  await until(() => primary.length === 2, "primary stays busy");
+  await session.sendCustomMessage({ customType: "fixture", display: false, content: "ORDINARY_BEFORE_BLOCKER" }, { deliverAs: "steer" });
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "blocker queued behind the ordinary message");
+  let hookEntered = false;
+  messageStartHook = async message => {
+    if (JSON.stringify(message).includes("ORDINARY_BEFORE_BLOCKER")) { hookEntered = true; await hookGate.promise; }
+  };
+  t.after(() => { messageStartHook = undefined; });
+  ongoing.resolve();
+  await until(() => hookEntered, "ordinary message hook is pending with the blocker already drained");
+  await session.steer("BATCH_REVOCATION");
+  hookGate.resolve();
+  await run;
+  await session.waitForIdle();
+  assert.ok(primary.every(call => !contains(call, "BATCH_STALE_BLOCKER")), "stale advisory must not reach a provider request");
+  assert.ok(contains(primary[2], "BATCH_REVOCATION"), "the request after the dropped blocker carries the revocation");
   assert.deepEqual(errors, []);
 });
