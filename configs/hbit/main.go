@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	charmssh "github.com/charmbracelet/ssh"
+	charmssh "charm.land/ssh"
 	ssh "golang.org/x/crypto/ssh"
 	"golang.org/x/term"
 )

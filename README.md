@@ -571,7 +571,7 @@ not the GUI's sandbox preferences. Reopen the app after applying.
 
 ### Superbacked 2
 
-Superbacked [**2.1.3**](https://github.com/superbacked/superbacked/releases/tag/v2.1.3)
+Superbacked [**2.2.0**](https://github.com/superbacked/superbacked/releases/tag/v2.2.0)
 is pinned in `nix/common/packages/apps.nix` for `lucas-macbook-pro` (Apple Silicon),
 using the official DMG with a fixed SHA-256 hash.
 Nix fixup is disabled to preserve the upstream app signature. Apply with `nrs`;

@@ -1,13 +1,13 @@
 {pkgs, ...}: let
   dmg = pkgs.fetchurl {
-    name = "Conduit-mac-v1.1.4.dmg";
-    url = "https://github.com/kaishi00/hermes-conduit-desktop/releases/download/v1.1.4/Conduit-mac.dmg";
-    hash = "sha256-2SQcnavq/TCuFgIgtF2m4sg1ayNS/7e/t99DBrUczSI=";
+    name = "Conduit-mac-v1.1.6.dmg";
+    url = "https://github.com/kaishi00/hermes-conduit-desktop/releases/download/v1.1.6/Conduit-mac.dmg";
+    hash = "sha256-CCo87MaXMn9EAwniZcaSXcCv5DbYDNoPGxaxe9uON18=";
   };
 in
   pkgs.stdenvNoCC.mkDerivation {
     pname = "hermes-conduit-desktop";
-    version = "1.1.4";
+    version = "1.1.6";
     dontUnpack = true;
     dontFixup = true;
     installPhase = ''

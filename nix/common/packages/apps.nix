@@ -63,10 +63,10 @@
       })
       (stdenvNoCC.mkDerivation {
         pname = "superbacked";
-        version = "2.1.3";
+        version = "2.2.0";
         src = fetchurl {
-          url = "https://github.com/superbacked/superbacked/releases/download/v2.1.3/superbacked-arm64-2.1.3.dmg";
-          hash = "sha256-9RtIYke7EZPJKbrEmtdaaHInCpA2uueDD6ZVaNipCH4=";
+          url = "https://github.com/superbacked/superbacked/releases/download/v2.2.0/superbacked-arm64-2.2.0.dmg";
+          hash = "sha256-aHzGrrGmK1595eXrvEvFgFiDqu0S4+8B4Fj0hN9XWXU=";
         };
         nativeBuildInputs = [undmg makeWrapper];
         sourceRoot = ".";
