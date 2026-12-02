@@ -1,0 +1,39 @@
+--- a/node_modules/@earendil-works/pi-agent-core/dist/agent.js
++++ b/node_modules/@earendil-works/pi-agent-core/dist/agent.js
+@@ -63,14 +63,15 @@
+     constructor(mode) {
+         this.mode = mode;
+     }
+-    enqueue(message) {
+-        this.messages.push(message);
++    enqueue(message, isCurrent) {
++        this.messages.push({ message, isCurrent });
+     }
+     hasItems() {
+-        return this.messages.length > 0;
++        return this.peek().length > 0;
+     }
+     peek() {
+-        return this.mode === "all" ? [...this.messages] : this.messages.slice(0, 1);
++        this.messages = this.messages.filter(entry => !entry.isCurrent || entry.isCurrent());
++        return (this.mode === "all" ? this.messages : this.messages.slice(0, 1)).map(entry => entry.message);
+     }
+     drain() {
+         const drained = this.peek();
+@@ -181,12 +182,12 @@
+         return this.followUpQueue.mode;
+     }
+     /** Queue a message to be injected after the current assistant turn finishes. */
+-    steer(message) {
+-        this.steeringQueue.enqueue(message);
++    steer(message, isCurrent) {
++        this.steeringQueue.enqueue(message, isCurrent);
+     }
+     /** Queue a message to run only after the agent would otherwise stop. */
+-    followUp(message) {
+-        this.followUpQueue.enqueue(message);
++    followUp(message, isCurrent) {
++        this.followUpQueue.enqueue(message, isCurrent);
+     }
+     /** Remove all queued steering messages. */
+     clearSteeringQueue() {
