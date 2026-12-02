@@ -150,7 +150,7 @@
          this.agent.followUp(message);
      }
      /** Replace a queued user message's images in place with normalized ones, appending hints to its text. */
-@@ -1953,6 +1973,24 @@
+@@ -1953,6 +1973,23 @@
       * @param options.deliverAs Delivery mode: "steer", "followUp", or "nextTurn"
       */
      async sendCustomMessage(message, options) {
@@ -164,9 +164,8 @@
 +                dropped = true;
 +                try {
 +                    const reg = globalThis[Symbol.for("loki.advisor.drops")];
-+                    const id = message.details?.dropId;
-+                    reg?.get(id)?.();
-+                    reg?.delete(id);
++                    const key = message.details;
++                    if (key && typeof key === "object") { reg?.get(key)?.(); reg?.delete(key); }
 +                } catch { }
 +            }
 +            return current;
@@ -175,7 +174,7 @@
          const appMessage = {
              role: "custom",
              customType: message.customType,
-@@ -1962,20 +2000,23 @@
+@@ -1962,20 +1999,23 @@
              details: message.details,
              timestamp: Date.now(),
          };
@@ -202,7 +201,7 @@
                  return;
              }
              await this._startRun({ messageType: "custom", message: appMessage });
-@@ -2007,7 +2048,7 @@
+@@ -2007,7 +2047,7 @@
          const pending = this._pendingCustomMessages;
          this._pendingCustomMessages = [];
          for (const appMessage of pending) {
@@ -211,7 +210,7 @@
          }
      }
      /**
-@@ -3406,6 +3447,7 @@
+@@ -3406,6 +3446,7 @@
          };
          // Set up abort controller for summarization
          const abortController = new AbortController();
