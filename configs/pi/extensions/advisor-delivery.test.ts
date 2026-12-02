@@ -28,6 +28,7 @@ function gate(t: TestContext) {
 
 type Call = { messages: readonly Message[]; signal?: AbortSignal };
 type Script = (attempt: number, call: Call) => Promise<[AssistantMessage["content"], AssistantMessage["stopReason"]?]>;
+let turnStartHook: (() => Promise<void>) | undefined;
 async function fixture(t: TestContext, primaryScript: Script, advisorScript: Script) {
   const dir = await mkdtemp(join(tmpdir(), "pi-advisor-hooks-"));
   const previous = process.env.PI_CODING_AGENT_DIR;
@@ -59,6 +60,7 @@ async function fixture(t: TestContext, primaryScript: Script, advisorScript: Scr
   const settingsManager = SettingsManager.inMemory({ compaction: { enabled: false }, steeringMode: "all", followUpMode: "all" });
   const resourceLoader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager, extensionFactories: [
     configuredAdvisorExtension,
+    pi => pi.on("turn_start", async () => { await turnStartHook?.(); }),
     pi => pi.on("input", event => event.text === "FOLLOWUP_RAW"
       ? { action: "transform", text: "FOLLOWUP_REVOCATION" } : undefined),
   ] });
@@ -340,5 +342,70 @@ test("a blocker already drained for the next turn yields to a revocation queued 
   assert.ok(primary.some(call => contains(call, "LATE_REVOCATION")));
   assert.ok(primary.every(call => !contains(call, "DRAINED_STALE_BLOCKER")), "drained stale advisory must not reach a provider request");
   assert.ok(!hasAdvice(session, "DRAINED_STALE_BLOCKER"));
+  assert.deepEqual(errors, []);
+});
+
+test("clearing queued advice releases its dedupe key so the same issue can be raised again", { timeout: 5000 }, async t => {
+  let repeated = false;
+  const oldReview = gate(t);
+  const ongoing = gate(t);
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 2) await ongoing.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async (attempt, call) => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("CLEARED_BLOCKER"), "toolUse"];
+    }
+    if (reviewText(call).includes("SECOND_TURN") && !repeated) { repeated = true; return [blocker("CLEARED_BLOCKER"), "toolUse"]; }
+    return [text("REVIEWED")];
+  });
+  await session.prompt("INITIAL_APPROVAL");
+  await until(() => advisor.length === 1, "old review starts");
+  const run = session.sendCustomMessage({ customType: "fixture", display: false, content: "Keep working" }, { triggerTurn: true });
+  await until(() => primary.length === 2, "primary stays busy");
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "blocker is queued");
+  session.clearQueue();
+  ongoing.resolve();
+  await run;
+  assert.ok(primary.every(call => !contains(call, "CLEARED_BLOCKER")), "cleared advice must not reach the primary");
+  await session.prompt("SECOND_TURN");
+  await until(() => primary.some(call => contains(call, "CLEARED_BLOCKER")), "same issue is delivered after the clear");
+  await session.waitForIdle();
+  assert.deepEqual(errors, []);
+});
+
+test("a blocker drained for the next turn yields to a revocation queued during an async turn_start hook", { timeout: 5000 }, async t => {
+  const oldReview = gate(t);
+  const ongoing = gate(t);
+  const hookGate = gate(t);
+  t.after(() => { turnStartHook = undefined; });
+  const { session, primary, advisor, errors } = await fixture(t, async attempt => {
+    if (attempt === 2) await ongoing.promise;
+    return [text(`PRIMARY_${attempt}`)];
+  }, async attempt => {
+    if (attempt === 1) {
+      await oldReview.promise;
+      return [blocker("HOOK_STALE_BLOCKER"), "toolUse"];
+    }
+    return [text("REVIEWED")];
+  });
+  await session.prompt("INITIAL_APPROVAL");
+  await until(() => advisor.length === 1, "old review starts");
+  const run = session.sendCustomMessage({ customType: "fixture", display: false, content: "Keep working" }, { triggerTurn: true });
+  await until(() => primary.length === 2, "primary stays busy");
+  oldReview.resolve();
+  await until(() => advisor.length >= 2, "blocker is queued");
+  let hookEntered = false;
+  turnStartHook = async () => { hookEntered = true; await hookGate.promise; };
+  ongoing.resolve();
+  await until(() => hookEntered, "turn_start hook is pending with the blocker drained");
+  await session.steer("HOOK_REVOCATION");
+  hookGate.resolve();
+  await run;
+  await session.waitForIdle();
+  assert.ok(primary.some(call => contains(call, "HOOK_REVOCATION")));
+  assert.ok(primary.every(call => !contains(call, "HOOK_STALE_BLOCKER")), "stale advisory must not reach a provider request");
   assert.deepEqual(errors, []);
 });
