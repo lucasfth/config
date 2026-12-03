@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Match the Loki gateway/dashboard release (Hermes v0.23.6).
-    hermes-agent.url = "github:NousResearch/hermes-agent/a6d60eda2aa6d0bf59189a79647ca8e35600a141";
+    # MacBook Desktop: first upstream commit with the redesigned global sidebar.
+    hermes-agent.url = "github:NousResearch/hermes-agent/61c7946f945c456df1c456b3b8ce7540e24b39c6";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -30,7 +30,7 @@
       pkgs = hermes-agent.inputs.nixpkgs.legacyPackages.${system};
       upstream = hermes-agent.packages.${system}.default;
     in
-      # v0.23.6's shared pnpm store hash does not match on Apple Silicon.
+      # The pnpm store hash on Apple Silicon differs from upstream's.
       # Keep the upstream lockfile and pin the Darwin store separately.
       upstream.override {
         callPackage = path: args:
@@ -39,7 +39,7 @@
               fetchPnpmDeps = attrs:
                 pkgs.fetchPnpmDeps (attrs
                   // {
-                    hash = "sha256-w9iAUM/4/ASx8XT5+Fx92PyfwRwplpmleWX5JrUbT7s=";
+                    hash = "sha256-Pzo1r07T0vs+DFdXv80GzTYv1XYW8AjPPzjGYM1F4tY=";
                   });
             });
       };
