@@ -51,6 +51,57 @@ test('rich-text credential fields are refused before insertion', () => {
   }
 });
 
+test('EcoRay calculator exposes and fills only a synthetic contact email', async () => {
+  const { browserSnapshotExpression } = await import('./gimle.ts');
+  class Input {
+    type = 'email'; name = 'email'; id = 'calc-email'; autocomplete = 'email';
+    tagName = 'INPUT'; placeholder = 'Indtast email'; disabled = false; readOnly = false;
+    parentElement = null;
+    get value() { throw Error('must never read the contact value'); }
+    set value(value: string) { written = value; }
+    getAttribute(name: string) { return name === 'data-calc-input' ? 'email' : name === 'data-calc-required' ? 'true' : null; }
+    getClientRects() { return [1]; }
+    dispatchEvent(event: Event) { events.push(event.type); }
+  }
+  const field = new Input(), events: string[] = [];
+  let written = '', credentialControl = false;
+  const globals = {
+    HTMLInputElement: Input, HTMLTextAreaElement: class {}, Event,
+    location: { origin: 'https://ecoray.dk', pathname: '/' },
+    document: { title: 'EcoRay', querySelectorAll: (s: string) => {
+      if (s.startsWith('input[type="password"]')) return credentialControl ? [field] : [];
+      if (s.startsWith('iframe')) return [];
+      return [field];
+    } },
+  };
+  const snapshot = () => runInNewContext(browserSnapshotExpression, globals);
+  const type = (value: string) => runInNewContext(buildInteractionExpression('type', '#calc-email', value), globals);
+  assert.equal(snapshot().controls.length, 1);
+  assert.equal(type('qa-report-104@example.invalid'), 'ok');
+  assert.equal(written, 'qa-report-104@example.invalid');
+  assert.deepEqual(events, ['input', 'change']);
+  for (const address of ['staff@example.com', 'qa-report-104@example.invalid\n', 'qa-report-104@example.invalid.example.com']) {
+    assert.throws(() => type(address), /Credential field/);
+  }
+  credentialControl = true;
+  assert.throws(() => type('qa-report-104@example.invalid'), /Credential field/);
+  credentialControl = false;
+  globals.location.pathname = '/login';
+  assert.equal(snapshot().controls.length, 0);
+  assert.throws(() => type('qa-report-104@example.invalid'), /Credential field/);
+  globals.location.pathname = '/';
+  globals.location.origin = 'https://unrelated.invalid';
+  assert.equal(snapshot().controls.length, 0);
+  assert.throws(() => type('qa-report-104@example.invalid'), /Credential field/);
+  globals.location.origin = 'https://ecoray.dk';
+  field.id = 'login-email';
+  assert.throws(() => type('qa-report-104@example.invalid'), /Credential field/);
+  field.id = 'calc-email';
+  field.readOnly = true;
+  assert.throws(() => type('qa-report-104@example.invalid'), /Credential field/);
+  assert.deepEqual(events, ['input', 'change']);
+});
+
 test('rich editor failure is explicit; no fallback or implicit submission', () => {
   const editor = richEditor();
   editor.document.execCommand = () => false;

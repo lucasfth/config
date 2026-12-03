@@ -38,6 +38,16 @@ const credentialAttributesExpression = `function credentialAttributes(e){
   return attributes;
 }`;
 
+// The public calculator's required contact address is not a login identifier.
+// Keep discovery and synthetic-only typing scoped to the exact field and page.
+function calculatorContactSource() { return `function isCalculatorContact(e){
+  return typeof location!=='undefined'&&location.origin==='https://ecoray.dk'&&location.pathname==='/'
+    &&e.tagName==='INPUT'&&e.type==='email'&&e.id==='calc-email'&&e.name==='email'&&e.autocomplete==='email'
+    &&e.getAttribute('data-calc-input')==='email'&&e.getAttribute('data-calc-required')==='true'
+    &&!e.disabled&&!e.readOnly&&e.getClientRects().length>0
+    &&!(${browserPageStateExpression}).blocked;
+}`; }
+
 export function buildInteractionExpression(action: 'click' | 'type', selector: string, text = ''): string {
   // Only JSON-encoded data is interpolated, never caller-supplied JavaScript.
   const operation = action === 'click' ? `
@@ -69,8 +79,10 @@ export function buildInteractionExpression(action: 'click' | 'type', selector: s
     if(matches.length!==1)throw Error('Select exactly one control');
     const e=matches[0];
     ${credentialAttributesExpression}
+    ${calculatorContactSource()}
     const c=Object.values(credentialAttributes(e)).join(' ');
-    if(/password|passwd|token|secret|credential|one-time|otp|username|email/i.test(c))throw Error('Credential field interaction forbidden');
+    if(/password|passwd|token|secret|credential|one-time|otp|username|email/i.test(c)
+      &&!(${action === 'type' && /^[a-z0-9][a-z0-9-]{0,62}@example\.invalid$(?![\s\S])/.test(text)}&&isCalculatorContact(e)))throw Error('Credential field interaction forbidden');
     ${operation}
     return 'ok';
   })()`;
@@ -169,11 +181,12 @@ export function requireAssignedApp(state: PageState, tab: OwnedApp, action: stri
 export const browserSnapshotExpression = `(()=>{
   const controls=[],excludedControls={hidden:0,credentialLike:0,attributes:{}};
   ${credentialAttributesExpression}
+  ${calculatorContactSource()}
   for(const e of Array.from(document.querySelectorAll?.('a,button,input,textarea,select,[role="button"],[role="link"],[contenteditable="true"]')??[])){
     if(!e.getClientRects().length){excludedControls.hidden++;continue;}
     const attributes=credentialAttributes(e);
     const matched=Object.entries(attributes).filter(([,v])=>/password|passwd|token|secret|credential|one-time|otp|username|email/i.test(v??'')).map(([k])=>k);
-    if(matched.length){
+    if(matched.length&&!isCalculatorContact(e)){
       excludedControls.credentialLike++;
       for(const key of matched)excludedControls.attributes[key]=(excludedControls.attributes[key]??0)+1;
       if(matched.includes('autocomplete')){
