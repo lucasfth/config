@@ -39,7 +39,6 @@ in {
       # ── Productivity ────────────────────────────────────────
       "bitwarden"
       "ente-auth"
-      "notion"
       "raycast"
       "zotero"
       "onlyoffice"

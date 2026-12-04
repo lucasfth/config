@@ -27,7 +27,6 @@
         "homebrew/services" # brew services (postgres, redis)
         "lucasfth/displaylink-trial" # DisplayLink Manager
         "minio/stable" # minio-warp
-        "multica-ai/tap" # multica
         "sdkman/tap" # sdkman-cli
         "smudge/smudge" # nightlight
         "spicy-lemonade/tap" # Salt encrypted memory backups

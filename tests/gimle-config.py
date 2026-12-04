@@ -55,7 +55,7 @@ def main():
     assert mini["taps"] == ["crmne/tap", "spicy-lemonade/tap"]
     assert {"ghostty", "zed", "slack", "raycast", "google-chrome"}.issubset(mini["casks"])
     assert {"bitwarden", "discord"}.issubset(mini["casks"])
-    assert not {"betterdisplay", "displaylink", "obsidian"}.intersection(mini["casks"])
+    assert not {"betterdisplay", "displaylink", "notion", "obsidian"}.intersection(mini["casks"])
     assert mini["brews"] == ["bun", "container", "firebase-cli", "gum", "herdr", "mole", "spicy-lemonade/tap/salt"]
     assert mini["gitUser"] == {"name": "lucasfth", "email": "online@lucashanson.dk"}
     assert not mini["signing"], "Do not require the MacBook's private signing key"
@@ -135,7 +135,9 @@ def main():
     assert laptop["home"] == "/Users/lucasfreytorreshanson"
     assert {"aerospace", "muninn-readable", "volundr-delivery", "nix-health", "tailwind-cleanup"} == set(laptop["agents"])
     assert {"displaylink", "ghostty", "gyroflow"}.issubset(laptop["casks"])
-    assert not {"bitwarden", "discord", "obsidian"}.intersection(laptop["casks"])
+    assert not {"bitwarden", "discord", "notion", "obsidian"}.intersection(laptop["casks"])
+    assert "multica-ai/tap" not in laptop["taps"]
+    assert "multica-ai/tap/multica" not in laptop["brews"]
     assert {"generateMokka", "installSioyek"}.issubset(laptop["hooks"])
     assert "generateOmpMcpConfig" not in laptop["hooks"]
     assert not any(name.startswith(".omp/") for name in laptop["files"])

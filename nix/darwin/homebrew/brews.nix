@@ -29,7 +29,6 @@
       "mas" # Mac App Store CLI
       "minio-warp"
       "mole"
-      "multica-ai/tap/multica"
       "openvino"
       "parquet-cli"
       "postgresql@14"
