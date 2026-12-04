@@ -252,18 +252,6 @@ AeroSpace routes new Spotifast windows to workspace `M`. Its Home Manager-manage
 config is a Nix-store snapshot: repository edits need activation before a reload
 can use them. Existing windows must be moved separately.
 
-## Hermes Conduit Desktop (MacBook only)
-
-The MacBook pins the official `kaishi00/hermes-conduit-desktop` v1.1.4 DMG
-in `nix/darwin/hermes-conduit-desktop.nix` and preserves its upstream signed
-`Conduit Desktop.app` bundle in the Nix store. It runs separately from the iPhone wrapper
-at `/Applications/Conduit.app`. A MacBook-only LaunchAgent opens the desktop app
-at login without KeepAlive; AeroSpace places `dev.conduit.desktop` on workspace
-`A`, alongside Hermes. Homebrew no longer declares `redis`, `codexbar`,
-`herdr-app`, or `signal` on the MacBook; Gimle's Brew declarations are unchanged,
-and the `herdr` formula/CLI remains declared. Source changes require an approved
-activation; this declaration alone does not uninstall or launch anything.
-
 ## Where everything lives
 
 Repository files are source; deployment mechanisms differ by configuration.
