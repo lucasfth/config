@@ -17,12 +17,12 @@ try {
   await writeFile(path.join(dir, 'mcp.json'), '{"mcpServers":{}}');
   const runtime = await ModelRuntime.create({ modelsPath: path.join(dir, 'models.json'), authPath: path.join(dir, 'auth.json') });
   const modelId = process.env.GIMLE_QWEN_TEST_MODEL || 'qwen3.5-9b-4bit';
-  assert.ok(['qwen3.5-9b-4bit', 'inkling-2-mini'].includes(modelId));
+  assert.ok(['qwen3.5-9b-4bit', 'qwen4-35b-a3b'].includes(modelId));
   const model = runtime.getModel('gimle', modelId);
   assert.ok(model, 'Native model registry loads Gimle');
   const auth = await runtime.getAuth(model);
   assert.ok(auth?.auth.apiKey);
-  const options = { apiKey: auth.auth.apiKey, maxTokens: modelId === 'inkling-2-mini' ? 2048 : 256,
+  const options = { apiKey: auth.auth.apiKey, maxTokens: 256,
     signal: AbortSignal.timeout(180000), temperature: 0 };
   const tool = { name: 'gimle_probe', description: 'Return a synthetic test receipt without side effects.', parameters: Type.Object({ value: Type.String() }) };
   const messages = [

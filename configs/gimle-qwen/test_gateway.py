@@ -59,7 +59,7 @@ class GatewayTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.four, self.inkling = gateway.MODELS
+        self.four, self.inkling = lx.BUILTIN_ID, lx.INKLING_ID
         reg = {'active': self.four, 'models': {}}
         for name in (self.four, self.inkling, 'other-mlx'):
             entry = lx.INKLING if name == self.inkling else {k: v for k, v in lx.BUILTIN.items() if k != 'model_id'}
@@ -123,6 +123,29 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(self.worker.events, [])
         self.assertEqual(self.chat(self.inkling)[0], 200)
         self.assertNotIn('return_progress', self.worker.last_body)
+
+    def test_qwen4_requires_all_pinned_shards_and_switches_back_to_mlx(self):
+        name = 'qwen4-35b-a3b'
+        reg = lx.private_json(self.models.reg_path)
+        assert reg is not None
+        reg['models'][name] = {**lx.BUILTIN, 'model_id': name,
+            'repo': 'ggml-org/Qwen4-35B-A3B-GGUF',
+            'revision': 'f9625e28250debafa952b44b4332645b9257e7c1', 'context': 65536,
+            'weights_bytes': 32_897_838_496, 'memory_limit': 35_000_000_000,
+            'guard_target': 35_000_000_000, 'guard_stop': 37_000_000_000}
+        lx.save_atomic(self.models.reg_path, reg)
+        path = self.root / 'models' / name
+        path.mkdir()
+        for i, size in enumerate((10948032, 27989660224, 4897230240), 1):
+            self.assertEqual(self.chat(name)[0], 400)
+            with (path / f'Qwen4-35B-A3B-Q4_K-{i:05d}-of-00003.gguf').open('wb') as file:
+                file.truncate(size)
+        self.assertEqual(self.worker.events, [])
+        self.assertEqual(self.chat(name, reasoning_effort='low')[0], 200)
+        self.assertNotIn('reasoning_effort', self.worker.last_body)
+        self.assertEqual((self.root / 'model').resolve().name, self.four)
+        self.assertEqual(self.chat('default_model')[0], 200)
+        self.assertEqual(self.worker.active, self.four)
 
     def test_failed_load_rolls_back_without_answering_wrong_model(self):
         self.worker.fail = {self.inkling}

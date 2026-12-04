@@ -20,7 +20,7 @@ in {
         "-c"
         ''
           attempts=0
-          until /bin/df -P "$1" | /usr/bin/awk -v volume="$1" 'NR == 2 && substr($0, length($0) - length(volume)) == " " volume {ready=1} END {exit !ready}' \
+          until [ ! -L "$1" ] && [ -f "$1/live/preparation.json" ] \
             && "$2" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))' >/dev/null 2>&1
           do
             attempts=$((attempts + 1))

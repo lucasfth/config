@@ -321,8 +321,9 @@ test('optional Gimle provider uses private loopback access without changing role
     assert.equal(providers.gimle.baseUrl, env.GIMLE_QWEN_BASE_URL);
     assert.deepEqual(providers.gimle.models.map(model => [model.id, model.contextWindow]), [
       ['qwen3.5-9b-4bit', 139264],
-      ['inkling-2-mini', 65536],
+      ['qwen4-35b-a3b', 65536],
     ]);
+    assert.equal(providers.gimle.models[1].reasoning, false);
     assert.equal(providers.gimle.apiKey, '!cat /private/gimle-key');
     assert.notEqual(roles.default.provider, 'gimle');
     await assert.rejects(prepareRuntime({ agentDir: dir, env: { ...env, GIMLE_QWEN_BASE_URL: 'http://public.invalid/v1' } }), /loopback/);

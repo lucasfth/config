@@ -63,6 +63,22 @@ INKLING = {
     'guard_target': 24_000_000_000,
     'guard_stop': 26_000_000_000,
 }
+QWEN4_ID = 'qwen4-35b-a3b'
+QWEN4_SHARDS = {f'Qwen4-35B-A3B-Q4_K-{i:05d}-of-00003.gguf': size
+                for i, size in enumerate((10948032, 27989660224, 4897230240), 1)}
+QWEN4 = {
+    **BUILTIN,
+    'model_id': QWEN4_ID,
+    'repo': 'ggml-org/Qwen4-35B-A3B-GGUF',
+    'revision': 'f9625e28250debafa952b44b4332645b9257e7c1',
+    'weights_bytes': sum(QWEN4_SHARDS.values()),
+    'context': 65536,
+    'memory_limit': 35_000_000_000,
+    'guard_target': 35_000_000_000,
+    'guard_stop': GUARD_MAX,
+}
+GGUF_PROFILES = {INKLING_ID: INKLING, QWEN4_ID: QWEN4}
+GGUF_SHARDS = {INKLING_ID: {INKLING_FILE: INKLING['weights_bytes']}, QWEN4_ID: QWEN4_SHARDS}
 WORKER_PORT = 18790
 
 INT_FIELDS = (('context', 4096, 139264),
@@ -83,9 +99,12 @@ def die(msg, code=1):
 
 
 def root_of():
-    root = Path(os.environ.get('GIMLE_QWEN_ROOT', DEFAULT_ROOT))
-    if os.getuid() != UID or not Path(VOLUME).is_mount() or not root.is_relative_to(VOLUME):
-        die('must run as gimle on the encrypted runtime volume')
+    root = Path(os.environ.get('GIMLE_QWEN_ROOT', DEFAULT_ROOT)).resolve()
+    volume = Path(VOLUME)
+    if (os.getuid() != UID or volume.is_symlink() or not root.is_relative_to(VOLUME)
+            or not (volume / "live/preparation.json").is_file()
+            or volume.stat().st_uid != UID or stat.S_IMODE(volume.stat().st_mode) != 0o700):
+        die('must run as gimle in the private runtime directory')
     return root
 
 
@@ -140,8 +159,9 @@ def validate_entry(name, entry):
     weights = entry.get('weights_bytes')
     if weights is not None and (not isinstance(weights, int) or isinstance(weights, bool) or weights < 1_000_000_000):
         raise ValueError('%s: weights_bytes must be an int >= 1000000000' % name)
-    if INKLING_ID in (name, model_id) and (name != INKLING_ID or entry != INKLING):
-        raise ValueError('Inkling requires the qualified artifact and serving profile')
+    if (name in GGUF_PROFILES or model_id in GGUF_PROFILES) and (
+            name != model_id or entry != GGUF_PROFILES[model_id]):
+        raise ValueError('GGUF models require the pinned artifact and serving profile')
     return entry
 
 
@@ -169,10 +189,11 @@ def weights_ok(weights_dir, entry):
 
 
 def model_ready(path, entry):
-    if entry['model_id'] == INKLING_ID:
-        file = path / INKLING_FILE
-        return (not path.is_symlink() and not file.is_symlink() and file.is_file()
-                and file.stat().st_size == entry['weights_bytes'])
+    shards = GGUF_SHARDS.get(entry['model_id'])
+    if shards:
+        return not path.is_symlink() and all(
+            not p.is_symlink() and p.is_file() and p.stat().st_size == size
+            for p, size in ((path / filename, size) for filename, size in shards.items()))
     return complete(path) and weights_ok(path, entry)
 
 
@@ -191,6 +212,8 @@ def checkout(name, entry, root):
         return
     if entry['model_id'] == INKLING_ID:
         die('Provision %s (sha256 %s) as %s before serving' % (INKLING_SOURCE_FILE, INKLING_SHA256, dest / INKLING_FILE))
+    if entry['model_id'] == QWEN4_ID:
+        die('Provision the verified Qwen4 GGUF shards under %s before serving' % dest)
     venv_python = root / 'venv' / 'bin' / 'python'
     if not venv_python.is_file():
         die('missing venv python: %s' % venv_python)
@@ -235,8 +258,8 @@ def point(root, name, entry):
     if name is not None:
         entry = validate_entry(name, entry)
     models = ensure_models_dir(root)
-    if entry['model_id'] == INKLING_ID:
-        raise ValueError('Inkling cannot be linked as an MLX checkpoint')
+    if entry['model_id'] in GGUF_PROFILES:
+        raise ValueError('GGUF models cannot be linked as MLX checkpoints')
     if not model_ready(models / name, entry):
         raise ValueError('%s: weights missing; run fetch first' % name)
     nxt = models / ('.link-%d' % os.getpid())
@@ -292,7 +315,7 @@ def smoke(api_key, model_id, max_tokens=64):
     choices = data.get('choices') or []
     content = (choices[0].get('message') or {}).get('content') if choices else ''
     served = data.get('model')
-    if not content or (served != model_id and not (served == 'default_model' and model_id != INKLING_ID)):
+    if not content or (served != model_id and not (served == 'default_model' and model_id not in GGUF_PROFILES)):
         raise ValueError('missing completion or wrong serving model')
     tokens = (data.get('usage') or {}).get('completion_tokens') or 1
     return tokens / elapsed
@@ -395,14 +418,14 @@ def perform_switch(root, name, do_restart=True):
             raise SwapError('%s: weights are not provisioned; run fetch first' % name)
         # The gateway owns the worker slot and is the only writer of live swap state.
         try:
-            return entry, smoke(api_key_of(root), entry['model_id'], max_tokens=256 if name == INKLING_ID else 64)
+            return entry, smoke(api_key_of(root), entry['model_id'], max_tokens=256 if name in GGUF_PROFILES else 64)
         except urllib.error.HTTPError as exc:
             exc.close()
             raise SwapError('gateway switch to %s failed: HTTP %d' % (name, exc.code)) from exc
         except (OSError, ValueError) as exc:
             raise SwapError('gateway switch to %s failed: %s' % (name, exc)) from exc
-    if entry['model_id'] == INKLING_ID:
-        raise SwapError('Inkling requires the gateway')
+    if entry['model_id'] in GGUF_PROFILES:
+        raise SwapError('GGUF models require the gateway')
     cur = reg.get('active')
     if cur == name:
         return entry, None

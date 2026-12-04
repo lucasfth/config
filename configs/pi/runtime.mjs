@@ -250,7 +250,7 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
       models: [{ id: 'qwen3.5-9b-4bit', name: 'Gimle Qwen3.5 9B (4-bit MLX) — default', reasoning: false, input: ['text'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 139264, maxTokens: 4096,
         compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } },
-        { id: 'inkling-2-mini', name: 'Gimle Inkling 2 Mini (GGUF)', reasoning: true, input: ['text'],
+        { id: 'qwen4-35b-a3b', name: 'Gimle Qwen4 35B A3B (GGUF)', reasoning: false, input: ['text'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 65536, maxTokens: 4096,
         compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } }] };
   }

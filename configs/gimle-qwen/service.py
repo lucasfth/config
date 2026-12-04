@@ -187,8 +187,10 @@ def main():
     os.umask(0o077)
     root = Path(os.environ['GIMLE_QWEN_ROOT']).resolve()
     volume = Path('/Users/gimle/loki-data')
-    if not volume.is_mount() or not root.is_relative_to(volume) or os.getuid() != 501:
-        raise RuntimeError('Expected encrypted Gimle runtime')
+    if (os.getuid() != 501 or volume.is_symlink() or not root.is_relative_to(volume)
+            or not (volume / "live/preparation.json").is_file()
+            or volume.stat().st_uid != 501 or stat.S_IMODE(volume.stat().st_mode) != 0o700):
+        raise RuntimeError('Expected private Gimle runtime')
     key = read_key(root / 'api-key')
     model = root / 'model'
     apply_swap_state(root)

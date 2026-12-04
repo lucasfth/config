@@ -42,27 +42,33 @@ def guard_limit(root):
 def worker_command(root, model_id):
     if model_id is None:
         return [sys.executable, str(Path(__file__).with_name('service.py'))]
-    if model_id != lx.INKLING_ID or os.environ.get('GIMLE_QWEN_WORKER') != '1':
+    if model_id not in lx.GGUF_PROFILES or os.environ.get('GIMLE_QWEN_WORKER') != '1':
         raise ValueError('Unsupported supervised worker')
     from service import read_key
 
     key = root / 'api-key'
     read_key(key)  # Refuse weak, non-owned or non-private key files before spawning.
     model = root / 'models' / model_id
-    if not lx.model_ready(model, lx.INKLING):
-        raise ValueError('Missing pinned Inkling weights')
-    server = root / 'runtime' / 'llama-server-690b87d'
-    return [str(server), '--model', str(model / lx.INKLING_FILE), '--alias', model_id,
+    profile = lx.GGUF_PROFILES[model_id]
+    if not lx.model_ready(model, profile):
+        raise ValueError('Missing pinned GGUF weights for ' + model_id)
+    if model_id == lx.QWEN4_ID:
+        server = root / 'runtime/b12977/llama-server'
+        extra = ['--flash-attn', 'on', '--reasoning', 'off']
+    else:
+        server = root / 'runtime/llama-server-690b87d'
+        extra = ['--jinja', '--reasoning-effort', 'low']
+    return [str(server), '--model', str(model / next(iter(lx.GGUF_SHARDS[model_id]))), '--alias', model_id,
             '--host', '127.0.0.1', '--port', str(lx.WORKER_PORT), '--api-key-file', str(key),
-            '--ctx-size', str(lx.INKLING['context']), '--n-predict', str(lx.INKLING['max_output']),
+            '--ctx-size', str(profile['context']), '--n-predict', str(profile['max_output']),
             '--parallel', '1', '--gpu-layers', 'all', '--no-context-shift', '--cache-ram', '0',
-            '--jinja', '--reasoning-effort', 'low', '--no-ui', '--no-slots', '--verbosity', '3']
+            '--no-ui', '--no-slots', '--verbosity', '3', *extra]
 
 
 def main(model_id=None):
     import psutil
     root = Path(os.environ['GIMLE_QWEN_ROOT'])
-    limit = lx.INKLING['guard_stop'] if model_id == lx.INKLING_ID else guard_limit(root)
+    limit = lx.GGUF_PROFILES[model_id]['guard_stop'] if model_id is not None else guard_limit(root)
     gateway = os.environ.get('GIMLE_QWEN_GATEWAY_PID')
     if gateway is not None and os.getppid() != int(gateway):
         return 1

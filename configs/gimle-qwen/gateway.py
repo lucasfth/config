@@ -15,8 +15,8 @@ import llama_swap as lx
 import service
 
 WORKER_PORT = lx.WORKER_PORT
-MODELS = (lx.BUILTIN_ID, lx.INKLING_ID)
-INKLING_CHAT_FIELDS = frozenset(('model', 'messages', 'max_tokens', 'temperature', 'top_p',
+MODELS = (lx.BUILTIN_ID, *lx.GGUF_PROFILES)
+GGUF_CHAT_FIELDS = frozenset(('model', 'messages', 'max_tokens', 'temperature', 'top_p',
                                  'stop', 'stream', 'stream_options', 'tools', 'tool_choice', 'n', 'seed',
                                  'reasoning_effort'))
 WORKER_ERRORS = (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, http.client.HTTPException)
@@ -32,7 +32,7 @@ class Worker:
         if self.process is not None and self.process.poll() is None:
             raise RuntimeError('Previous supervisor is still running')
         args = [sys.executable, str(Path(__file__).with_name('supervise.py'))]
-        if model_id == lx.INKLING_ID:
+        if model_id in lx.GGUF_PROFILES:
             args.append(model_id)
         self.process = subprocess.Popen(args, env={**os.environ, 'GIMLE_QWEN_WORKER': '1',
                                                    'GIMLE_QWEN_GATEWAY_PID': str(os.getpid()),
@@ -44,9 +44,9 @@ class Worker:
                     with self.connection('GET', '/health', timeout=2) as response:
                         if response.status != 200:
                             raise RuntimeError('Worker is not ready')
-                        if model_id != lx.INKLING_ID and response.getheader('X-Gimle-Model') == model_id:
+                        if model_id not in lx.GGUF_PROFILES and response.getheader('X-Gimle-Model') == model_id:
                             return
-                    if model_id == lx.INKLING_ID:
+                    if model_id in lx.GGUF_PROFILES:
                         with self.connection('GET', '/v1/models', timeout=2) as response:
                             if response.status == 200 and [row['id'] for row in json.load(response)['data']] == [model_id]:
                                 return
@@ -115,12 +115,12 @@ class Models:
             lx.journal(self.root, {'event': 'swap-stop-failed', 'from': old, 'to': name})
             raise RuntimeError(self.unavailable) from None
         try:
-            if entry['model_id'] != lx.INKLING_ID:
+            if entry['model_id'] not in lx.GGUF_PROFILES:
                 lx.point(self.root, name, entry)
             self.worker.start(entry['model_id'])
             # Health verifies the worker identity; smoke verifies generation before commit.
             smoke = json.dumps({'model': entry['model_id'], 'temperature': 0,
-                                'max_tokens': 256 if entry['model_id'] == lx.INKLING_ID else 8,
+                                'max_tokens': 256 if entry['model_id'] in lx.GGUF_PROFILES else 8,
                                 'messages': [{'role': 'user', 'content': 'Reply with one word: ready'}]})
             with self.worker.connection('POST', '/v1/chat/completions', smoke, lx.SMOKE_TIMEOUT_S) as res:
                 if res.status != 200 or not json.load(res)['choices'][0]['message'].get('content'):
@@ -129,7 +129,7 @@ class Models:
         except (*WORKER_ERRORS, KeyError, IndexError, TypeError):
             try:
                 self.worker.stop()
-                if previous['model_id'] != lx.INKLING_ID:
+                if previous['model_id'] not in lx.GGUF_PROFILES:
                     lx.point(self.root, old, previous)
                 self.worker.start(previous['model_id'])
             except WORKER_ERRORS:
@@ -225,10 +225,10 @@ def handler_for(models, key):
                         want = lx.BUILTIN_ID
                     name, entry = entries[want]
                     validated = service.validate_request(body, model_id=want, max_output=entry['max_output'])
-                    if want == lx.INKLING_ID:
-                        if body.keys() - INKLING_CHAT_FIELDS:
-                            raise ValueError('Unsupported Inkling chat field')
-                        # Hermes sends a portable reasoning hint. Keep the worker's qualified low profile.
+                    if want in lx.GGUF_PROFILES:
+                        if body.keys() - GGUF_CHAT_FIELDS:
+                            raise ValueError('Unsupported GGUF chat field')
+                        # Strip portable hints; each worker uses its pinned reasoning profile.
                         if 'reasoning_effort' in validated and validated.pop('reasoning_effort') not in (
                                 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'):
                             return self.reply(400, {'error': 'Invalid reasoning_effort value'})
@@ -240,7 +240,7 @@ def handler_for(models, key):
                                 allowed.update(k for k in ('reasoning', 'reasoning_content')
                                                if isinstance(message.get(k), str))
                             if message.keys() - allowed:
-                                raise ValueError('Unsupported Inkling message field')
+                                raise ValueError('Unsupported GGUF message field')
                             message = dict(message)
                             if 'reasoning' in message:
                                 message.setdefault('reasoning_content', message.pop('reasoning'))
@@ -267,12 +267,12 @@ def main():
     os.umask(0o077)
     root = lx.root_of().resolve()
     if not root.is_relative_to(lx.VOLUME):
-        raise RuntimeError('Expected encrypted Gimle runtime')
+        raise RuntimeError('Expected private Gimle runtime')
     key = service.read_key(root / 'api-key')
     worker = Worker(root, key)
     models = Models(root, worker)
     reg = json.loads(models.reg_path.read_text())
-    # An explicit Inkling selection lasts for the running gateway, not the next boot.
+    # An explicit GGUF selection lasts for the running gateway, not the next boot.
     default = lx.validate_entry(lx.BUILTIN_ID, reg['models'][lx.BUILTIN_ID])
     lx.point(root, lx.BUILTIN_ID, default)
     if models.active != lx.BUILTIN_ID:
