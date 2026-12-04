@@ -1,6 +1,6 @@
 --- a/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
 +++ b/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js
-@@ -120,6 +120,10 @@
+@@ -133,6 +133,10 @@
      _steeringMessages = [];
      /** Tracks pending follow-up messages for UI display. Removed when delivered. */
      _followUpMessages = [];
@@ -11,7 +11,7 @@
      /** Queued user messages whose images are normalized when they are delivered. */
      _queuedMessagesWithImages = new WeakSet();
      /** Messages queued to be included with the next user prompt as context ("asides"). */
-@@ -788,6 +792,7 @@
+@@ -801,6 +805,7 @@
          // When a user message starts, check if it's from either queue and remove it BEFORE emitting
          // This ensures the UI sees the updated queue state
          if (event.type === "message_start" && event.message.role === "user") {
@@ -19,7 +19,7 @@
              this._overflowRecoveryAttempted = false;
              const messageText = contentText(event.message.content, "");
              // Check steering queue first
-@@ -984,6 +989,7 @@
+@@ -997,6 +1002,7 @@
              const extensionEvent = {
                  type: "message_start",
                  message: event.message,
@@ -27,7 +27,7 @@
              };
              await this._extensionRunner.emit(extensionEvent);
          }
-@@ -1519,7 +1525,13 @@
+@@ -1532,7 +1538,13 @@
          // are dropped, so a tool that never registers does not stay pending.
          this._pendingToolNames.clear();
          try {
@@ -42,7 +42,7 @@
              while (!this._agentRunAbortRequested) {
                  if (await this._handlePostAgentRun()) {
                      if (this._agentRunAbortRequested)
-@@ -1568,21 +1580,24 @@
+@@ -1581,21 +1593,24 @@
              result.systemPromptOptions.selectedTools = this.getActiveToolNames();
          const messages = [];
          if (trigger.messageType === "custom") {
@@ -71,39 +71,31 @@
          this._pendingNextTurnMessages = [];
          for (const msg of result.messages) {
              messages.push({
-@@ -1742,7 +1757,8 @@
-         const expandPromptTemplates = options?.expandPromptTemplates ?? true;
-         const preflightResult = options?.preflightResult;
-         // Emit input event for extension interception (before skill/template expansion)
--        const processedInput = await this._runInputHandlers(text, options?.images, options?.source ?? "interactive", this.isStreaming ? options?.streamingBehavior : undefined);
-+        const inputSource = options?.source ?? "interactive";
-+        const processedInput = await this._runInputHandlers(text, options?.images, inputSource, this.isStreaming ? options?.streamingBehavior : undefined);
-         if (!processedInput) {
-             preflightResult?.("handled");
-             return undefined;
-@@ -1760,10 +1776,10 @@
-                 throw new Error("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
-             }
-             if (options.streamingBehavior === "followUp") {
--                await this._queueFollowUp(expandedText, currentImages);
-+                await this._queueFollowUp(expandedText, currentImages, inputSource);
-             }
-             else {
--                await this._queueSteer(expandedText, currentImages);
-+                await this._queueSteer(expandedText, currentImages, inputSource);
-             }
-             preflightResult?.("queued");
-             return undefined;
-@@ -1783,7 +1799,7 @@
-             }
-             throw new Error(formatNoApiKeyFoundMessage(this.model.provider));
+@@ -1761,7 +1776,7 @@
+             await this._queuePrompt(prepared.text, prepared.images, options);
+             return;
          }
--        return { messageType: "user", prompt: expandedText, images: currentImages };
-+        return { messageType: "user", prompt: expandedText, images: currentImages, inputSource };
+-        await this._startRun({ messageType: "user", prompt: prepared.text, images: prepared.images }, () => preflightResult?.("started"));
++        await this._startRun({ messageType: "user", prompt: prepared.text, images: prepared.images, inputSource: options?.source ?? "interactive" }, () => preflightResult?.("started"));
      }
      /**
-      * Try to execute an extension command. Returns true if command was found and executed.
-@@ -1852,10 +1868,10 @@
+      * Run input hooks and expand skills and templates.
+@@ -1807,11 +1822,12 @@
+         if (!options?.streamingBehavior) {
+             throw new Error("Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.");
+         }
++        const inputSource = options.source ?? "interactive";
+         if (options.streamingBehavior === "followUp") {
+-            await this._queueFollowUp(text, images);
++            await this._queueFollowUp(text, images, inputSource);
+         }
+         else {
+-            await this._queueSteer(text, images);
++            await this._queueSteer(text, images, inputSource);
+         }
+         options.preflightResult?.("queued");
+     }
+@@ -1882,10 +1898,10 @@
          let expandedText = this._expandSkillCommand(processedInput.text);
          expandedText = expandPromptTemplate(expandedText, [...this.promptTemplates]);
          if (behavior === "steer") {
@@ -116,7 +108,7 @@
          }
          return "queued";
      }
-@@ -1885,7 +1901,8 @@
+@@ -1915,7 +1931,8 @@
      /**
       * Internal: Queue a steering message (already expanded, no extension command check).
       */
@@ -126,7 +118,7 @@
          this._steeringMessages.push(text);
          this._emitQueueUpdate();
          const content = [{ type: "text", text }];
-@@ -1895,12 +1912,14 @@
+@@ -1925,12 +1942,14 @@
          const message = { role: "user", content, timestamp: Date.now() };
          if (images?.length)
              this._queuedMessagesWithImages.add(message);
@@ -142,7 +134,7 @@
          this._followUpMessages.push(text);
          this._emitQueueUpdate();
          const content = [{ type: "text", text }];
-@@ -1910,6 +1929,7 @@
+@@ -1940,6 +1959,7 @@
          const message = { role: "user", content, timestamp: Date.now() };
          if (images?.length)
              this._queuedMessagesWithImages.add(message);
@@ -150,7 +142,7 @@
          this.agent.followUp(message);
      }
      /** Replace a queued user message's images in place with normalized ones, appending hints to its text. */
-@@ -1953,6 +1973,23 @@
+@@ -1983,6 +2003,23 @@
       * @param options.deliverAs Delivery mode: "steer", "followUp", or "nextTurn"
       */
      async sendCustomMessage(message, options) {
@@ -174,7 +166,7 @@
          const appMessage = {
              role: "custom",
              customType: message.customType,
-@@ -1962,20 +1999,23 @@
+@@ -1992,20 +2029,23 @@
              details: message.details,
              timestamp: Date.now(),
          };
@@ -201,7 +193,7 @@
                  return;
              }
              await this._startRun({ messageType: "custom", message: appMessage });
-@@ -2007,7 +2047,7 @@
+@@ -2037,7 +2077,7 @@
          const pending = this._pendingCustomMessages;
          this._pendingCustomMessages = [];
          for (const appMessage of pending) {
@@ -210,7 +202,7 @@
          }
      }
      /**
-@@ -3406,6 +3446,7 @@
+@@ -3443,6 +3483,7 @@
          };
          // Set up abort controller for summarization
          const abortController = new AbortController();
