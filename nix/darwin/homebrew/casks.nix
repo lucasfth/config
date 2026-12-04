@@ -7,7 +7,7 @@
 }: let
   excluded = {
     gimle = ["betterdisplay" "displaylink" "TheBoredTeam/boring-notch/boring-notch"];
-    lucas-macbook-pro = ["codexbar" "herdr-app" "signal"];
+    lucas-macbook-pro = ["bitwarden" "codexbar" "discord" "herdr-app" "signal"];
   };
 in {
   homebrew.casks =
@@ -40,7 +40,6 @@ in {
       "bitwarden"
       "ente-auth"
       "notion"
-      "obsidian"
       "raycast"
       "zotero"
       "onlyoffice"

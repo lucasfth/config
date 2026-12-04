@@ -778,7 +778,7 @@ Ignore rules do not untrack existing files; review the actual tracked inventory.
 
 **Brew (formulas):** Tools not in nixpkgs — multica, claude-code, cmux, minio-warp, mole, nightlight, `ykman` (YubiKey Manager), and others. See `nix/darwin/homebrew/brews.nix`.
 
-**Brew (casks):** GUI apps — ghostty, zed, vscode, discord, slack, telegram, obsidian, notion, bitwarden, raycast, google-chrome, zen, betterdisplay, Electrum, and ~20 more. See `nix/darwin/homebrew/casks.nix`.
+**Brew (casks):** GUI apps — Ghostty, Zed, VS Code, Slack, Telegram, Notion, Raycast, Chrome, Zen, BetterDisplay, Electrum, and others. Bitwarden and Discord are declared only on Gimle. See `nix/darwin/homebrew/casks.nix`.
 
 The Electrum cask is Intel-only and requires Rosetta 2 on Apple Silicon. If Rosetta is missing, install it with `softwareupdate --install-rosetta --agree-to-license`.
 

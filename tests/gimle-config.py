@@ -51,10 +51,11 @@ def main():
     assert (mini["username"], mini["hostname"], mini["home"]) == (
         "gimle", "gimle", "/Users/gimle")
     assert not mini["nixManaged"], "Determinate must retain Nix ownership"
-    assert mini["agents"] == ["aerospace", "loki-login-start", "nix-health"], mini["agents"]
+    assert mini["agents"] == ["aerospace", "hermes-cache-cleanup", "loki-login-start", "nix-health"], mini["agents"]
     assert mini["taps"] == ["crmne/tap", "spicy-lemonade/tap"]
-    assert {"ghostty", "zed", "slack", "obsidian", "raycast", "google-chrome"}.issubset(mini["casks"])
-    assert not {"betterdisplay", "displaylink"}.intersection(mini["casks"])
+    assert {"ghostty", "zed", "slack", "raycast", "google-chrome"}.issubset(mini["casks"])
+    assert {"bitwarden", "discord"}.issubset(mini["casks"])
+    assert not {"betterdisplay", "displaylink", "obsidian"}.intersection(mini["casks"])
     assert mini["brews"] == ["bun", "container", "firebase-cli", "gum", "herdr", "mole", "spicy-lemonade/tap/salt"]
     assert mini["gitUser"] == {"name": "lucasfth", "email": "online@lucashanson.dk"}
     assert not mini["signing"], "Do not require the MacBook's private signing key"
@@ -63,7 +64,7 @@ def main():
     assert mini["sshIncludes"] == ["config.d/gimle"], mini["sshIncludes"]
     assert "jupyterlab" not in mini["pythonPackages"], mini["pythonPackages"]
     assert {"pip", "virtualenv", "numpy", "pillow"}.issubset(mini["pythonPackages"])
-    assert {"aerospace", "JankyBorders", "lmstudio", "sioyek", "swiftbar"}.issubset(mini["packages"])
+    assert {"aerospace", "JankyBorders", "sioyek", "swiftbar"}.issubset(mini["packages"])
     assert not {"mactap", "superbacked"}.intersection(mini["packages"])
     assert ".aerospace.toml" in mini["files"]
     assert not {"muninn", "muninn-readable", ".omp/agent/AGENTS.md"}.intersection(mini["files"])
@@ -76,7 +77,7 @@ def main():
     assert mini["computerSleep"] == "never"
     assert mini["lokiDaemons"] == [
         "loki-browser", "loki-dashboard", "loki-gateway",
-        "loki-hue", "loki-muninn-backup", "loki-vault", "loki-volume",
+        "loki-hue", "loki-muninn-backup", "loki-vault", "loki-volume", "loki-volume-watchdog",
     ], "The persistent host must retain the completed production cutover"
     assert mini["lokiVolume"]["RunAtLoad"] is True
     assert mini["lokiVolume"]["KeepAlive"]["SuccessfulExit"] is False
@@ -134,6 +135,7 @@ def main():
     assert laptop["home"] == "/Users/lucasfreytorreshanson"
     assert {"aerospace", "muninn-readable", "volundr-delivery", "nix-health", "tailwind-cleanup"} == set(laptop["agents"])
     assert {"displaylink", "ghostty", "gyroflow"}.issubset(laptop["casks"])
+    assert not {"bitwarden", "discord", "obsidian"}.intersection(laptop["casks"])
     assert {"generateMokka", "installSioyek"}.issubset(laptop["hooks"])
     assert "generateOmpMcpConfig" not in laptop["hooks"]
     assert not any(name.startswith(".omp/") for name in laptop["files"])
