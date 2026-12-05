@@ -69,10 +69,4 @@ With the gateway running, send `model: "qwen4-35b-a3b"` to `/v1/chat/completions
 
 Provision the three Q4_K shards from the pinned `QWEN4` revision and verify their digests before staging them under `models/qwen4-35b-a3b/`. Serve with `runtime/b12977/llama-server` (build `12977`, commit `1579b0254`). Register the pinned `QWEN4` entry; the worker does not download files. Never expose or tunnel the worker port (`127.0.0.1:18790`).
 
-### Inkling rollback artifacts
-
-Inkling is no longer in the Pi or Hermes client catalogue. Its worker profile and weights are retained for rollback; if still registered and ready, it can appear in raw gateway discovery.
-
-Pin llama.cpp to merge commit `690b87d88151dbd775bb6eff5581663688785928` ([#32704](https://github.com/ggml-org/llama.cpp/pull/32704)). Apply `llama-server-auth-health.patch`. Use Apple Clang and the macOS SDK, not the Nix GNU toolchain. Configure with `-DGGML_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON`, then build the `llama-server` target in Release mode. Verify `--version` reports `690b87d` and exercise authenticated and anonymous health on a scratch loopback listener before placing it at `runtime/llama-server-690b87d` under the encrypted runtime. The worker listens only on `127.0.0.1:18790` and reads the same private bearer key from its file. Never expose or tunnel the worker port.
-
-Fetch `Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file` from `unsloth/Inkling-2-Mini-GGUF` at `45fd08764f2b0bf16b03a5483a80e5c7aaec8772`. Do not substitute the repo-root variant. Verify size `16610544608` and SHA-256 `78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae` before renaming to `models/inkling-2-mini/Inkling-2-Mini-UD-Q4_K_M.gguf`. Register using the pinned `INKLING` entry in `llama_swap.py`; no download occurs in the worker.
+Inkling is retired from Gimle. Its registry entry and local weights were removed. Do not restore its entry from historical snapshots.

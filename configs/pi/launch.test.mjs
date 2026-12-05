@@ -316,6 +316,9 @@ test('optional Gimle provider uses private loopback access without changing role
   const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-gimle-'));
   try {
     const env = { NEO_PROXY_URL: 'https://proxy.invalid', GIMLE_QWEN_BASE_URL: 'http://127.0.0.1:18789/v1', GIMLE_QWEN_KEY_FILE: '/private/gimle-key' };
+    await writeFile(path.join(dir, 'models.json'), JSON.stringify({ providers: { gimle: {
+      models: [{ id: 'inkling-2-mini' }, { id: 'qwen3-coder-30b-a3b-4bit' }],
+    } } }));
     const { roles } = await prepareRuntime({ agentDir: dir, env });
     const { providers } = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8'));
     assert.equal(providers.gimle.baseUrl, env.GIMLE_QWEN_BASE_URL);

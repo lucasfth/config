@@ -48,21 +48,6 @@ BUILTIN = {
     'guard_target': 14_000_000_000,
     'guard_stop': 16_000_000_000,
 }
-INKLING_ID = 'inkling-2-mini'
-INKLING_FILE = 'Inkling-2-Mini-UD-Q4_K_M.gguf'
-INKLING_SOURCE_FILE = 'Mainline_Support/' + INKLING_FILE + '_file'
-INKLING_SHA256 = '78fcedcf93c5d1bfe83e225513b71392bb52259be0eaa5f8899c856a2e5834ae'
-INKLING = {
-    **BUILTIN,
-    'model_id': INKLING_ID,
-    'repo': 'unsloth/Inkling-2-Mini-GGUF',
-    'revision': '45fd08764f2b0bf16b03a5483a80e5c7aaec8772',
-    'weights_bytes': 16_610_544_608,
-    'context': 65536,
-    'memory_limit': 24_000_000_000,
-    'guard_target': 24_000_000_000,
-    'guard_stop': 26_000_000_000,
-}
 QWEN4_ID = 'qwen4-35b-a3b'
 QWEN4_SHARDS = {f'Qwen4-35B-A3B-Q4_K-{i:05d}-of-00003.gguf': size
                 for i, size in enumerate((10948032, 27989660224, 4897230240), 1)}
@@ -77,8 +62,8 @@ QWEN4 = {
     'guard_target': 35_000_000_000,
     'guard_stop': GUARD_MAX,
 }
-GGUF_PROFILES = {INKLING_ID: INKLING, QWEN4_ID: QWEN4}
-GGUF_SHARDS = {INKLING_ID: {INKLING_FILE: INKLING['weights_bytes']}, QWEN4_ID: QWEN4_SHARDS}
+GGUF_PROFILES = {QWEN4_ID: QWEN4}
+GGUF_SHARDS = {QWEN4_ID: QWEN4_SHARDS}
 WORKER_PORT = 18790
 
 INT_FIELDS = (('context', 4096, 139264),
@@ -210,8 +195,6 @@ def checkout(name, entry, root):
     if model_ready(dest, entry):
         print('llama-swap: %s already checked out' % name)
         return
-    if entry['model_id'] == INKLING_ID:
-        die('Provision %s (sha256 %s) as %s before serving' % (INKLING_SOURCE_FILE, INKLING_SHA256, dest / INKLING_FILE))
     if entry['model_id'] == QWEN4_ID:
         die('Provision the verified Qwen4 GGUF shards under %s before serving' % dest)
     venv_python = root / 'venv' / 'bin' / 'python'
@@ -407,7 +390,7 @@ def perform_switch(root, name, do_restart=True):
     """Switch the held model to `name` using validated registry state.
 
     Live callers delegate to the gateway; the standalone MLX in-process path
-    below must relaunch its own worker and cannot select Inkling."""
+    below must relaunch its own worker and cannot select a GGUF worker."""
     reg = private_json(root / 'swap-registry.json')
     models = reg.get('models', {})
     if name not in models:
