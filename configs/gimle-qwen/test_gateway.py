@@ -113,7 +113,7 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual({row['id'] for row in roster['data']}, {self.four, self.qwen4})
             self.assertEqual([row['id'] for row in roster['data'] if row['active']], [want])
-            self.assertEqual(next(row['context_length'] for row in roster['data'] if row['id'] == self.qwen4), 65536)
+            self.assertEqual(next(row['context_length'] for row in roster['data'] if row['id'] == self.qwen4), 131072)
         self.assertEqual(self.worker.events, [('stop', self.four), ('start', self.qwen4),
                                               ('stop', self.qwen4), ('start', self.four)])
         self.assertEqual([(e['event'], e['from'], e['to']) for e in self.journal()],

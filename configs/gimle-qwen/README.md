@@ -6,12 +6,12 @@ Optional single-user local model provider for Hugi/Pi and Loki. Neither default 
 
 The gateway starts with Qwen3.5 9B. Select Qwen4 explicitly for a request; a subsequent `default_model` request selects Qwen3.5 again. The worker remains on the selected model between requests.
 
-Qwen4 serves 65,536 tokens with reasoning disabled in the pinned worker. The gateway accepts standard reasoning-effort hints without changing the worker profile and normalizes Hermes's assistant `reasoning` replay field to `reasoning_content` for tool continuation.
+Qwen4 serves 131,072 tokens with reasoning disabled in the pinned worker. Leave room for output and for the client's token-estimation margin: Huginn can reduce the output budget near its estimated limit. The gateway accepts standard reasoning-effort hints without changing the worker profile and normalizes Hermes's assistant `reasoning` replay field to `reasoning_content` for tool continuation.
 
 | Model | Worker | Served context (tokens) | Footprint stop (bytes) |
 | --- | --- | ---: | ---: |
 | `qwen3.5-9b-4bit` (startup and `default_model`) | MLX, 8-bit KV | 139264 | 16000000000 |
-| `qwen4-35b-a3b` (explicit opt-in) | llama.cpp + Metal, Q4_K | 65536 | 37000000000 |
+| `qwen4-35b-a3b` (explicit opt-in) | llama.cpp + Metal, Q4_K | 131072 | 37000000000 |
 
 One worker at a time. Text only; output **1–4096 tokens** (defaults to 1024).
 - Loopback `127.0.0.1:18789`, bearer auth. Only chat, model list and health paths. No model, adapter, draft or template overrides. Only one active completion; overlapping requests get 429.

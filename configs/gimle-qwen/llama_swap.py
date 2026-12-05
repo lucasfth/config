@@ -57,7 +57,7 @@ QWEN4 = {
     'repo': 'ggml-org/Qwen4-35B-A3B-GGUF',
     'revision': 'f9625e28250debafa952b44b4332645b9257e7c1',
     'weights_bytes': sum(QWEN4_SHARDS.values()),
-    'context': 65536,
+    'context': 131072,
     'memory_limit': 35_000_000_000,
     'guard_target': 35_000_000_000,
     'guard_stop': GUARD_MAX,
@@ -136,6 +136,8 @@ def validate_entry(name, entry):
     if not isinstance(revision, str) or len(revision) != 40 or any(c not in '0123456789abcdef' for c in revision):
         raise ValueError('%s: revision must be 40 lowercase hex chars' % name)
     for field, lo, hi in INT_FIELDS:
+        if field == 'context' and name == model_id and model_id in GGUF_PROFILES:
+            hi = GGUF_PROFILES[model_id]['context']
         value = entry.get(field)
         if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
             raise ValueError('%s: %s must be an int in %d..%d' % (name, field, lo, hi))
