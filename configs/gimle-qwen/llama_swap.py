@@ -64,6 +64,14 @@ QWEN4 = {
 }
 GGUF_PROFILES = {QWEN4_ID: QWEN4}
 GGUF_SHARDS = {QWEN4_ID: QWEN4_SHARDS}
+QWEN4_Q5_ID = 'qwen4-35b-a3b-q5'
+QWEN4_Q5_SHARDS = {f'Qwen4-35B-A3B-UD-Q5_K_M-{i:05d}-of-00002.gguf': size
+                   for i, size in enumerate((27017822816, 15360344256), 1)}
+QWEN4_Q5 = {**QWEN4, 'model_id': QWEN4_Q5_ID, 'repo': 'unsloth/Qwen4-35B-A3B-GGUF',
+            'revision': '400b9113d44de8dfb8541a690aebbeaf8f597d3b', 'context': 262144,
+            'weights_bytes': sum(QWEN4_Q5_SHARDS.values())}
+GGUF_PROFILES[QWEN4_Q5_ID] = QWEN4_Q5
+GGUF_SHARDS[QWEN4_Q5_ID] = QWEN4_Q5_SHARDS
 WORKER_PORT = 18790
 
 INT_FIELDS = (('context', 4096, 139264),
@@ -197,7 +205,7 @@ def checkout(name, entry, root):
     if model_ready(dest, entry):
         print('llama-swap: %s already checked out' % name)
         return
-    if entry['model_id'] == QWEN4_ID:
+    if entry['model_id'] in GGUF_PROFILES:
         die('Provision the verified Qwen4 GGUF shards under %s before serving' % dest)
     venv_python = root / 'venv' / 'bin' / 'python'
     if not venv_python.is_file():

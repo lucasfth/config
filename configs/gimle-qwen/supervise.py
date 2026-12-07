@@ -52,12 +52,11 @@ def worker_command(root, model_id):
     profile = lx.GGUF_PROFILES[model_id]
     if not lx.model_ready(model, profile):
         raise ValueError('Missing pinned GGUF weights for ' + model_id)
-    if model_id == lx.QWEN4_ID:
-        server = root / 'runtime/b12977/llama-server'
-        extra = ['--flash-attn', 'on', '--reasoning', 'off']
-    else:
-        server = root / 'runtime/llama-server-690b87d'
-        extra = ['--jinja', '--reasoning-effort', 'low']
+    server = root / 'runtime/b12977/llama-server'
+    extra = ['--flash-attn', 'on', '--reasoning', 'off']
+    if model_id == lx.QWEN4_Q5_ID:
+        extra += ['--load-mode', 'mmap', '--lazy-mode', 'on', '-ot', 'per_layer_token_embd=CPU',
+                  '-ctk', 'q8_0', '-ctv', 'q8_0']
     return [str(server), '--model', str(model / next(iter(lx.GGUF_SHARDS[model_id]))), '--alias', model_id,
             '--host', '127.0.0.1', '--port', str(lx.WORKER_PORT), '--api-key-file', str(key),
             '--ctx-size', str(profile['context']), '--n-predict', str(profile['max_output']),

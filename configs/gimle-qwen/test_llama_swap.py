@@ -6,6 +6,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -587,6 +588,34 @@ class PerformSwitchTests(unittest.TestCase):
         self.assertTrue((root / 'model').is_symlink() or (root / 'model').exists())
         events = [json.loads(l) for l in (root / 'llama-swap.log').read_text().splitlines()]
         self.assertTrue([e for e in events if e.get('event') == 'swap' and e.get('to') == 'b'])
+
+
+class OptInQ5Tests(unittest.TestCase):
+    def test_pinned_q5_requires_preprovisioned_gguf_and_uses_q5_flags(self):
+        lx = llama_swap
+        model_id = "qwen4-35b-a3b-q5"
+        profile = lx.validate_entry(model_id, lx.GGUF_PROFILES[model_id])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(lx, 'die', side_effect=ValueError) as fail:
+                with self.assertRaises(ValueError):
+                    lx.checkout(model_id, profile, root)
+                self.assertIn('Provision the verified Qwen4 GGUF shards', fail.call_args.args[0])
+            model = root / "models" / model_id
+            model.mkdir()
+            for filename, size in lx.GGUF_SHARDS[model_id].items():
+                with (model / filename).open("wb") as shard:
+                    shard.truncate(size)
+            self.assertTrue(lx.model_ready(model, profile))
+            key = root / 'api-key'
+            key.write_text('x' * 32)
+            key.chmod(0o600)
+            with patch.dict(os.environ, GIMLE_QWEN_WORKER='1'):
+                argv = supervise.worker_command(root, model_id)
+            self.assertEqual(argv[argv.index("--ctx-size") + 1], "262144")
+            self.assertEqual(argv[argv.index("--model") + 1], str(model / next(iter(lx.GGUF_SHARDS[model_id]))))
+            self.assertEqual(argv[argv.index("--lazy-mode") + 1], "on")
+            self.assertEqual(argv[argv.index("-ctv") + 1], "q8_0")
 
 
 if __name__ == '__main__':
