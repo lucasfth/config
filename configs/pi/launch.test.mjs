@@ -319,18 +319,17 @@ test('the Gimle endpoint advertises Splash through local and SSH client config w
   try {
     const env = { NEO_PROXY_URL: 'https://proxy.invalid', GIMLE_QWEN_BASE_URL: 'http://127.0.0.1:18789/v1', GIMLE_QWEN_KEY_FILE: '/private/gimle-key' };
     await writeFile(path.join(dir, 'models.json'), JSON.stringify({ providers: { gimle: {
-      models: [{ id: 'inkling-2-mini' }, { id: 'qwen3-coder-30b-a3b-4bit' }],
+      models: [{ id: 'qwen3.5-9b-4bit' }, { id: 'inkling-2-mini' }, { id: 'qwen3-coder-30b-a3b-4bit' }],
     } } }));
     const { roles } = await prepareRuntime({ agentDir: dir, env });
     const { providers } = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8'));
     assert.equal(providers.gimle.baseUrl, env.GIMLE_QWEN_BASE_URL);
     assert.deepEqual(providers.gimle.models.map(model => [model.id, model.contextWindow]), [
-      ['qwen3.5-9b-4bit', 262144],
       ['qwen4-35b-a3b', 262144],
     ]);
-    assert.match(providers.gimle.models[1].name, /4-bit MLX \+ DFlash2/);
-    assert.equal(providers.gimle.models[1].reasoning, false);
-    assert.equal(providers.gimle.models[1].maxTokens, 4096);
+    assert.match(providers.gimle.models[0].name, /4-bit MLX \+ DFlash2/);
+    assert.equal(providers.gimle.models[0].reasoning, false);
+    assert.equal(providers.gimle.models[0].maxTokens, 4096);
     assert.equal(providers.gimle.apiKey, '!cat /private/gimle-key');
     const sourceRoles = JSON.parse(await readFile(path.join(sourceDir, 'roles.json'), 'utf8'));
     assert.deepEqual(roles.default, sourceRoles.default);
@@ -342,6 +341,14 @@ test('the Gimle endpoint advertises Splash through local and SSH client config w
     await mkdir(clientDir, { recursive: true });
     const descriptor = path.join(clientDir, 'client.json');
     const privateConfig = JSON.stringify({ baseUrl: env.GIMLE_QWEN_BASE_URL, keyFile: env.GIMLE_QWEN_KEY_FILE });
+    await writeFile(descriptor, privateConfig, { mode: 0o600 });
+    // Also scrub a stale generated catalogue when its private descriptor is absent.
+    await rm(descriptor);
+    await writeFile(path.join(dir, 'models.json'), JSON.stringify({ providers: { gimle: {
+      ...providers.gimle, models: [{ id: 'qwen3.5-9b-4bit' }, ...providers.gimle.models],
+    } } }));
+    await prepareRuntime({ agentDir: dir, env: { NEO_PROXY_URL: env.NEO_PROXY_URL } });
+    assert.deepEqual(JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8')).providers.gimle, providers.gimle);
     await writeFile(descriptor, privateConfig, { mode: 0o600 });
     await prepareRuntime({ agentDir: dir, env: { NEO_PROXY_URL: env.NEO_PROXY_URL } });
     const macBook = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8')).providers.gimle;

@@ -249,12 +249,11 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     // The local listener and the SSH forward expose the same Gimle service.
     const splash = ['18789', '18891'].includes(url.port) && /^\/v1\/?$/.test(url.pathname) && !url.search && !url.hash;
     providers.gimle = { baseUrl: url.href.replace(/\/$/, ''), api: 'openai-completions', apiKey: `!cat ${keyFile}`,
-      models: [{ id: 'qwen3.5-9b-4bit', name: splash ? 'Gimle Qwen4 (Qwen3.5 compatibility alias)' : 'Gimle Qwen3.5 9B (4-bit MLX) — default', reasoning: false, input: ['text'],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: splash ? 262144 : 139264, maxTokens: 4096,
-        compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } },
-        { id: 'qwen4-35b-a3b', name: splash ? 'Gimle Qwen4 35B A3B (4-bit MLX + DFlash2)' : 'Gimle Qwen4 35B A3B (GGUF)', reasoning: false, input: ['text'],
+      models: [{ id: 'qwen4-35b-a3b', name: splash ? 'Gimle Qwen4 35B A3B (4-bit MLX + DFlash2)' : 'Gimle Qwen4 35B A3B (GGUF)', reasoning: false, input: ['text'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: splash ? 262144 : 131072, maxTokens: 4096,
         compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } }] };
+  } else if (providers.gimle?.models) {
+    providers.gimle = { ...providers.gimle, models: providers.gimle.models.filter(model => model.id !== 'qwen3.5-9b-4bit') };
   }
   await privateJson(path.join(agentDir, 'models.json'), { ...configuredModels, providers });
   const sourceMcp = await jsonFile(path.join(sourceDir, 'mcp.json'));
