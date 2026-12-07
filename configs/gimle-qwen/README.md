@@ -11,11 +11,15 @@ Gimle's private optional inference endpoint is `http://127.0.0.1:18789/v1`. It s
 | Context | 262,144 tokens, including output |
 | Concurrency | Two active requests, not two model workers |
 | Memory and cache | Splash `--max-memory 34G` planner budget, not an OS hard cap; disk cache disabled |
-| Access | Loopback, existing API key for inference and `/v1/models`; upstream health/readiness endpoints don't require auth; web UI disabled |
+| Access | Loopback; existing bearer key required for `GET /health`, `GET /v1/models`, and `POST /v1/chat/completions`. No other routes are served. |
 
-Text only. Leave room for output and client token-estimation margins. Huginn on Gimle advertises 262,144 tokens for both Pi model IDs, retaining a 4,096-token client output budget. Other hosts retain their previous Pi metadata. Existing SSH tunnels and private client descriptors are not changed. Select `gimle/qwen4-35b-a3b` in a fresh Pi session; use the Qwen3.5 ID only for compatibility. The existing Loki provider installer remains unchanged and may advertise conservative legacy context limits.
+Text only. Leave room for output and client token-estimation margins. The Gimle frontend allows one completion per request, caps output at 4,096 tokens, and rejects request-side model, draft, adapter and template overrides. Message fields use the legacy allowlist; fields inside tool calls and tool schemas are parsed by Splash. Stock Splash 1.7.6 alone does not enforce the Gimle route and request contract. Do not expose its unwrapped server.
 
-The existing `scripts/gimle-qwen-client` setup on other hosts is unchanged; it uses the private `dk.huginn.gimle-qwen-tunnel` LaunchAgent and client descriptor. No Splash provisioning or metadata update is needed there.
+## Optional Pi and Loki clients
+
+- **Huginn (Pi):** In a fresh session select `gimle/qwen4-35b-a3b`. The configured Gimle loopback route advertises 262,144 tokens on either host. The old Qwen3.5 ID is a compatibility alias for Qwen4.
+- **Loki (Hermes):** From the updated checkout, run `scripts/gimle-qwen-loki` on Gimle or `scripts/gimle-qwen-loki --client` on the MacBook Pro using Python with PyYAML. Select `qwen4-35b-a3b` under `gimle-qwen`. The helper updates only that optional provider in `~/.hermes/config.yaml`, sets its window to 262,144 tokens, and keeps a prior-bytes backup (on the private runtime on Gimle, next to the config in client mode). Hermes reads the existing private key through `key_cmd`; the generated provider does not embed it. Credential resolution from a generated fixture was verified with Hermes 0.23.6. No default changes.
+- **MacBook Pro:** Both clients reuse the existing `dk.huginn.gimle-qwen-tunnel` and private client descriptor at `~/.local/share/gimle-qwen/client.json`. No Splash install, new bind, credential transfer, or tunnel setup is part of this update. The helper requires an existing default Hermes config and refuses an unexpected descriptor or custom-provider layout.
 
 ## Gimle-only provisioning
 
@@ -57,6 +61,7 @@ PY
 ## Verification and operations
 
 - The deployed cutover reached text-only 256K readiness on two launches in the Gimle login domain. The deployed cutover checker covered authentication, both compatibility IDs, parallel short requests, and a tool call. That is not quality or reliability proof at 262,144 input tokens, two simultaneous maximum-context prompts, or 512K; those are not qualified here.
-- Run `nix build --no-link .#darwinConfigurations.gimle.system` before an approved service update. Inspect the built `dk.gimle.qwen.plist` and read the private `splash/service.log`; it is used for both stdout and stderr. Ensure the private Splash tree exists before loading the job, since launchd opens the log first.
+- Run `nix build --no-link .#darwinConfigurations.gimle.system` before an approved service update. Inspect the built `dk.gimle.qwen.plist`. Its logs are `~/Library/Logs/gimle-qwen.log` and `~/Library/Logs/gimle-qwen-error.log`; launchd can open them before the private volume mounts. `splash/service.log` is from the prior manual cutover, not the generated job.
 - After approved activation on Gimle, verify the loaded job and loopback listener, then check authenticated `/v1/models` for ID `qwen4-35b-a3b` and `context_length: 262144`, confirm 401 without auth, and smoke a short completion. A build or isolated smoke is not activation evidence.
+- Isolated acceptance on port 18891: `configs/pi/integration-gimle.mjs` verifies native Pi streamed tool-result continuation and HTTP rejections. `configs/gimle-qwen/accept_splash_hermes.py` verifies two successful streamed turn requests and a matching tool-call/result ID through Hermes 0.23.6 `AIAgent`. Run these only with disposable profiles and a synthetic mode-0600 fixture key. This checks the client engines, not the Loki gateway or the MacBook's real tunnel.
 - Preserve the immediately preceding working **Splash** plist and private assets for rollback. Do not restore an older gateway plist unless its runtime and weights are independently known to be available. The retained `llama-swap` helper, registry, snapshots and gateway code are legacy recovery material; `llama-swap` does not switch Splash. Do not use the historical `scripts/gimle-qwen-install` to provision this service. No Mimer or Loki gateway rollback is required for a Splash-only change.

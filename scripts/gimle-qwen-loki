@@ -7,24 +7,42 @@ import re
 from pathlib import Path
 import socket
 import stat
+import shlex
+import sys
 
 import yaml
 
-assert socket.gethostname() == 'gimle' and os.getuid() == 501
+client = sys.argv[1:] == ['--client']
+if sys.argv[1:] and not client:
+    raise SystemExit('Usage: gimle-qwen-loki [--client]')
 os.umask(0o077)
 home = Path.home()
-volume = home / 'loki-data'
-root = volume / 'gimle-qwen'
-assert not volume.is_symlink() and (volume / 'live/preparation.json').is_file()
-assert stat.S_IMODE(volume.stat().st_mode) == 0o700 and volume.stat().st_uid == os.getuid()
-assert root.is_dir() and not root.is_symlink()
+endpoint = 'http://127.0.0.1:18789/v1'
+if client:
+    # Reuse the existing private SSH client descriptor. No SSH or launchctl here.
+    root = home / '.local/share/gimle-qwen'
+    descriptor = json.loads((root / 'client.json').read_text())
+    if descriptor.get('baseUrl') != endpoint or descriptor.get('keyFile') != str(root / 'api-key'):
+        raise SystemExit('Expected the existing private Gimle loopback client descriptor')
+else:
+    # Keep the original Gimle volume safety checks for the local service path.
+    assert socket.gethostname() == 'gimle' and os.getuid() == 501
+    volume = home / 'loki-data'
+    root = volume / 'gimle-qwen'
+    assert not volume.is_symlink() and (volume / 'live/preparation.json').is_file()
+    assert stat.S_IMODE(volume.stat().st_mode) == 0o700 and volume.stat().st_uid == os.getuid()
+    assert root.is_dir() and not root.is_symlink()
+key = root / 'api-key'
+info = key.lstat()
+if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+    raise SystemExit('Expected an owned mode-0600 Gimle key file')
 path = (home / '.hermes/config.yaml').resolve()
 before = path.read_bytes()
 original = yaml.safe_load(before)
-entry = {'name': 'gimle-qwen', 'base_url': 'http://127.0.0.1:18789/v1',
-         'api_key': (root / 'api-key').read_text().strip(), 'context_length': 139264,
-         'models': {'qwen3.5-9b-4bit': {'context_length': 139264},
-                    'qwen4-35b-a3b': {'context_length': 131072}},
+entry = {'name': 'gimle-qwen', 'base_url': endpoint,
+         'key_cmd': '/bin/cat ' + shlex.quote(str(key)), 'context_length': 262144,
+         'models': {'qwen3.5-9b-4bit': {'context_length': 262144},
+                    'qwen4-35b-a3b': {'context_length': 262144}},
          'api_mode': 'chat_completions', 'model': 'qwen3.5-9b-4bit'}
 text = before.decode()
 existing = original.get('custom_providers', [])
@@ -56,9 +74,9 @@ if 'gimle-qwen' in original.get('providers', {}):
     pattern = r'(?m)^  gimle-qwen:\n(?:[ \t]{4}[^\n]*\n|\n)*'
     text, count = re.subn(pattern, lambda match: addition, text, count=1)
     assert count == 1, 'Inspect unexpected providers layout before editing'
-elif 'providers:\n' in text:
-    assert text.count('\nproviders:\n') == 1
-    text = text.replace('\nproviders:\n', '\nproviders:\n' + addition, 1)
+elif 'providers' in original:
+    text, count = re.subn(r'(?m)^providers:\n', lambda match: match[0] + addition, text)
+    assert count == 1, 'Inspect unexpected providers layout before editing'
 else:
     text += '\nproviders:\n' + addition
 parsed = yaml.safe_load(text)
@@ -68,11 +86,17 @@ expected = dict(original)
 expected.pop('custom_providers', None)
 expected['providers'] = {**original.get('providers', {}), 'gimle-qwen': provider}
 assert compare == expected and parsed['model'] == original['model']
-backup = root / ('loki-config-before-' + hashlib.sha256(before).hexdigest() + '.yaml')
-backup.write_bytes(before)
-assert backup.read_bytes() == before and path.read_bytes() == before
+backup_dir = path.parent if client else root
+backup = backup_dir / ('loki-config-before-' + hashlib.sha256(before).hexdigest() + '.yaml')
+try:
+    with backup.open('xb') as output:
+        output.write(before)
+except FileExistsError:
+    pass
+assert backup.read_bytes() == before
 pending = path.with_name('config.yaml.gimle-pending')
-pending.write_text(text)
-pending.chmod(0o600)
+with pending.open('x') as output:
+    output.write(text)
+assert path.read_bytes() == before, 'Hermes config changed during preparation'
 os.replace(pending, path)
-print(json.dumps({'provider': entry['name'], 'default_unchanged': True, 'backup_sha256': hashlib.sha256(before).hexdigest()}))
+print(json.dumps({'provider': entry['name'], 'default_unchanged': True, 'mode': 'client' if client else 'gimle'}))

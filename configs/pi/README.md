@@ -338,4 +338,4 @@ Current verification: **142 automated tests passed**, typecheck passed, and a st
 
 ## Optional Gimle model
 
-On Gimle, select `gimle/qwen4-35b-a3b` in `/model` after a fresh launch for the text-only 4-bit MLX + DFlash2 backend (262,144 tokens). `gimle/qwen3.5-9b-4bit` remains a compatibility ID for the same backend. Other hosts retain their existing optional client metadata. See the [Gimle serving guide](../gimle-qwen/README.md) for pinned provisioning, existing SSH client access, limits and rollback. Private credentials, Huginn roles and defaults are unchanged.
+Select `gimle/qwen4-35b-a3b` in `/model` after a fresh launch for the text-only 4-bit MLX + DFlash2 backend (262,144 tokens, including output). The same metadata applies on Gimle and over the existing authenticated MacBook Pro SSH tunnel. `gimle/qwen3.5-9b-4bit` remains a compatibility ID for Qwen4. See the [Gimle serving guide](../gimle-qwen/README.md) for private client access, limits and rollback. Credentials, roles and defaults are unchanged.

@@ -7,7 +7,7 @@ fail() { printf 'Gimle Qwen: %s\n' "$1" >&2; exit 78; }
 : "${GIMLE_QWEN_ROOT:?}"
 root="$GIMLE_QWEN_ROOT/splash"
 release="$root/splash-1.7.6-arm64-macos26"
-port=${1:-18789}
+port=${2:-18789}
 case "$port" in 18789|18891) ;; *) fail 'invalid listener port' ;; esac
 
 [ -x "$release/python/bin/python3" ] && [ -x "$release/engine/splash" ] \
@@ -41,6 +41,8 @@ profile='(version 1)
 (allow file-read-metadata)
 (allow file-read* (subpath (param "SPLASH_ROOT")))'
 
+frontend=${1:-}
+[ -f "$frontend" ] || fail 'Gimle HTTP frontend is missing'
 cd "$release"
 # Hand off the key on a private fd, not in command arguments or the plist.
 exec /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/sandbox-exec \
@@ -66,10 +68,10 @@ PY
     IFS= read -r SPLASH_API_KEY <&3
     exec 3<&-
     export SPLASH_API_KEY
-    exec "$1/python/bin/python3" -m server.server "$2" --model local/qwen4 --binary "$1/engine/splash" \
+    exec "$1/python/bin/python3" "$4" "$2" --model local/qwen4 --binary "$1/engine/splash" \
       --served-model-name qwen4-35b-a3b --served-model-name default_model --served-model-name qwen3.5-9b-4bit \
       --announce-served-name --host 127.0.0.1 --port "$3" --max-context 256K --max-memory 34G \
       --max-concurrent-requests 2 --max-cache-disk 0 --no-webui
-  ' splash "$release" "$target" "$port" 3<<EOF
+  ' splash "$release" "$target" "$port" "$frontend" 3<<EOF
 $key
 EOF

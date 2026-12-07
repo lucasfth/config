@@ -312,7 +312,7 @@ test('native preparation ignores malformed legacy files and preserves private ca
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('Gimle-only Splash metadata preserves the optional endpoint, key and default role', async t => {
+test('the Gimle endpoint advertises Splash through local and SSH client config without changing defaults', async t => {
   t.mock.method(os, 'platform', () => 'darwin');
   const hostname = t.mock.method(os, 'hostname', () => 'gimle.local');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-gimle-'));
@@ -337,14 +337,18 @@ test('Gimle-only Splash metadata preserves the optional endpoint, key and defaul
     await assert.rejects(prepareRuntime({ agentDir: dir, env: { ...env, GIMLE_QWEN_BASE_URL: 'http://public.invalid/v1' } }), /loopback/);
 
     hostname.mock.mockImplementation(() => 'lucas-macbook-pro.local');
-    await prepareRuntime({ agentDir: dir, env });
+    t.mock.method(os, 'homedir', () => dir);
+    const clientDir = path.join(dir, '.local/share/gimle-qwen');
+    await mkdir(clientDir, { recursive: true });
+    const descriptor = path.join(clientDir, 'client.json');
+    const privateConfig = JSON.stringify({ baseUrl: env.GIMLE_QWEN_BASE_URL, keyFile: env.GIMLE_QWEN_KEY_FILE });
+    await writeFile(descriptor, privateConfig, { mode: 0o600 });
+    await prepareRuntime({ agentDir: dir, env: { NEO_PROXY_URL: env.NEO_PROXY_URL } });
     const macBook = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8')).providers.gimle;
-    assert.deepEqual(macBook.models.map(model => [model.id, model.contextWindow]), [
-      ['qwen3.5-9b-4bit', 139264],
-      ['qwen4-35b-a3b', 131072],
-    ]);
-    assert.match(macBook.models[1].name, /GGUF/);
-    assert.equal(macBook.baseUrl, providers.gimle.baseUrl);
-    assert.equal(macBook.apiKey, providers.gimle.apiKey);
+    assert.deepEqual(macBook, providers.gimle);
+    assert.equal(await readFile(descriptor, 'utf8'), privateConfig);
+    const settings = JSON.parse(await readFile(path.join(dir, 'settings.json'), 'utf8'));
+    assert.equal(settings.defaultModel, sourceRoles.default.modelId);
+    assert.equal(settings.defaultProvider, sourceRoles.default.provider);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

@@ -8,7 +8,6 @@
   enabled = pkgs.stdenv.hostPlatform.isDarwin && hostname == "gimle";
   home = config.home.homeDirectory;
   root = "${home}/loki-data/gimle-qwen";
-  splashRoot = "${root}/splash";
 in {
   # Private runtime/model/key preparation is explicit; no dependency downloads at boot.
   launchd.agents.gimle-qwen = lib.mkIf enabled {
@@ -39,6 +38,7 @@ in {
         "${root}/venv/bin/python"
         "/bin/sh"
         "${../../configs/gimle-qwen/splash-serve.sh}"
+        "${../../configs/gimle-qwen}/splash_frontend.py"
       ];
       EnvironmentVariables = {
         HOME = home;
@@ -48,8 +48,9 @@ in {
       RunAtLoad = true;
       KeepAlive = false;
       ThrottleInterval = 60;
-      StandardOutPath = "${splashRoot}/service.log";
-      StandardErrorPath = "${splashRoot}/service.log";
+      # launchd opens these before executing the private-volume readiness gate.
+      StandardOutPath = "${home}/Library/Logs/gimle-qwen.log";
+      StandardErrorPath = "${home}/Library/Logs/gimle-qwen-error.log";
     };
   };
   # llama-swap: model swapper for the private endpoint; registry/state live on the encrypted runtime.

@@ -36,6 +36,10 @@ in {
   loginStart = if c.launchd.user.agents ? loki-login-start then c.launchd.user.agents.loki-login-start.serviceConfig else null;
   dashboard = if c.launchd.daemons ? loki-dashboard then c.launchd.daemons.loki-dashboard.serviceConfig else null;
   backup = if c.launchd.daemons ? loki-muninn-backup then c.launchd.daemons.loki-muninn-backup.serviceConfig else null;
+  qwen = if hm.launchd.agents ? gimle-qwen then
+    let job = hm.launchd.agents.gimle-qwen.config; in {
+      inherit (job) StandardOutPath StandardErrorPath RunAtLoad KeepAlive ThrottleInterval;
+    } else null;
 }'''
 
 
@@ -50,6 +54,12 @@ def main():
     mini = config("gimle")
     assert (mini["username"], mini["hostname"], mini["home"]) == (
         "gimle", "gimle", "/Users/gimle")
+    assert mini["qwen"] == {
+        "StandardOutPath": mini["home"] + "/Library/Logs/gimle-qwen.log",
+        "StandardErrorPath": mini["home"] + "/Library/Logs/gimle-qwen-error.log",
+        "RunAtLoad": True, "KeepAlive": False, "ThrottleInterval": 60,
+    }, "launchd must be able to open both logs before the private volume mounts"
+    assert ".local/bin/llama-swap" in mini["files"]
     assert not mini["nixManaged"], "Determinate must retain Nix ownership"
     assert mini["agents"] == ["aerospace", "hermes-cache-cleanup", "loki-login-start", "nix-health"], mini["agents"]
     assert mini["taps"] == ["crmne/tap", "spicy-lemonade/tap"]
@@ -151,6 +161,7 @@ def main():
     assert "pmset -b powernap 0" in laptop["postActivation"]
     assert not laptop["lokiDaemons"], "Gimle daemons must not reach the MacBook"
     assert laptop["loginStart"] is None and laptop["dashboard"] is None
+    assert laptop["qwen"] is None
     print("PASS: Gimle identity and host isolation; MacBook integrations retained")
 
 
