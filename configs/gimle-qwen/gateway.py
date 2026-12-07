@@ -222,7 +222,7 @@ def handler_for(models, key):
                     entries = models.entries(reg)
                     want = body.get('model') if isinstance(body, dict) else None
                     if want == 'default_model':
-                        want = lx.BUILTIN_ID
+                        want = reg.get('default', lx.BUILTIN_ID)
                     name, entry = entries[want]
                     validated = service.validate_request(body, model_id=want, max_output=entry['max_output'])
                     if want in lx.GGUF_PROFILES:
@@ -272,12 +272,14 @@ def main():
     worker = Worker(root, key)
     models = Models(root, worker)
     reg = json.loads(models.reg_path.read_text())
-    # An explicit GGUF selection lasts for the running gateway, not the next boot.
-    default = lx.validate_entry(lx.BUILTIN_ID, reg['models'][lx.BUILTIN_ID])
-    lx.point(root, lx.BUILTIN_ID, default)
-    if models.active != lx.BUILTIN_ID:
-        lx.save_atomic(models.reg_path, {**reg, 'active': lx.BUILTIN_ID, 'previous': models.active})
-        models.active = lx.BUILTIN_ID
+    # An explicit model selection does not change the next boot's default.
+    default_id = reg.get('default', lx.BUILTIN_ID)
+    try:
+        name, default = models.entries(reg)[default_id]
+    except (KeyError, TypeError):
+        raise RuntimeError('Configured default model is not ready') from None
+    if default_id not in lx.GGUF_PROFILES:
+        lx.point(root, name, default)
     server = ThreadingHTTPServer(('127.0.0.1', lx.PORT), handler_for(models, key))
 
     def stop(*_):
@@ -285,7 +287,10 @@ def main():
 
     signal.signal(signal.SIGTERM, stop)
     try:
-        worker.start(lx.BUILTIN_ID)
+        worker.start(default_id)
+        if models.active != name:
+            lx.save_atomic(models.reg_path, {**reg, 'active': name, 'previous': models.active})
+            models.active = name
         server.serve_forever()
     except KeyboardInterrupt:
         pass

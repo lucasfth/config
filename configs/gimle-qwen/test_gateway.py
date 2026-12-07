@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 
@@ -204,6 +205,40 @@ class GatewayTests(unittest.TestCase):
         status, data = self.chat('default_model')
         self.assertEqual(status, 200)
         self.assertEqual(data['model'], self.four)
+
+    def test_configured_qwen4_default_routes_alias(self):
+        reg = json.loads(self.models.reg_path.read_text())
+        lx.save_atomic(self.models.reg_path, {**reg, 'default': self.qwen4})
+        self.assertEqual(self.chat('default_model')[1].get('model'), self.qwen4)
+        self.assertEqual(self.chat(self.four)[1].get('model'), self.four)
+        self.assertEqual(self.chat('default_model')[1].get('model'), self.qwen4)
+
+    def test_unknown_default_does_not_switch_workers(self):
+        reg = json.loads(self.models.reg_path.read_text())
+        lx.save_atomic(self.models.reg_path, {**reg, 'default': 'missing'})
+        self.assertEqual(self.chat('default_model')[0], 400)
+        self.assertEqual(self.worker.events, [])
+
+    def test_boot_records_configured_default_only_after_worker_start(self):
+        reg = json.loads(self.models.reg_path.read_text())
+        lx.save_atomic(self.models.reg_path, {**reg, 'default': self.qwen4})
+        self.worker.active = None
+        with patch.object(lx, 'root_of', return_value=self.root), \
+                patch.object(lx, 'VOLUME', self.root.resolve()), \
+                patch.object(gateway.os, 'umask'), \
+                patch.object(gateway.signal, 'signal'), \
+                patch.object(gateway.service, 'read_key', return_value='test-key'), \
+                patch.object(gateway, 'Worker', return_value=self.worker), \
+                patch.object(gateway, 'ThreadingHTTPServer'):
+            self.worker.fail.add(self.qwen4)
+            with self.assertRaisesRegex(RuntimeError, 'stub load failed'):
+                gateway.main()
+            self.assertEqual(json.loads(self.models.reg_path.read_text())['active'], self.four)
+            self.worker.fail.clear()
+            gateway.main()
+        self.assertEqual(self.worker.events, [('start', self.qwen4), ('stop', None),
+                                             ('start', self.qwen4), ('stop', self.qwen4)])
+        self.assertEqual(json.loads(self.models.reg_path.read_text())['active'], self.qwen4)
 
     def test_qwen4_accepts_assistant_reasoning_in_tool_history(self):
         history = [{'role': 'user', 'content': 'Use test tool'},
