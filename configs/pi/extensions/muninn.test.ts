@@ -46,6 +46,29 @@ test("Muninn injects mandatory guidance and a bounded prior-note index without r
   assert.equal(reads.filter(filename => filename.startsWith("projects/")).length, 0);
 });
 
+test("approval examples stay on demand while standing boundaries load at startup", async () => {
+  const policy = "tech/Lucas-Development-Decision-Boundaries.md";
+  const examples = "tech/Lucas-Development-Approval-Examples.md";
+  const receipt = "Dated example: approval applied only to the fixture PR.";
+  const pointer = "[[tech/Lucas-Development-Approval-Examples]]";
+  const standing = ["Recover the original direct approval.", "Do not deploy to production without approval."];
+  const { client, reads } = clientWith([]);
+  const read = client.read.bind(client);
+  client.read = async filename => {
+    const fallback = await read(filename);
+    if (filename === policy) return { content: [...standing, pointer].join("\n") };
+    if (filename === examples) return { content: receipt };
+    return fallback;
+  };
+
+  const context = await buildSessionContext(project, client);
+  for (const rule of standing) assert.ok(context.includes(rule), `Missing standing rule: ${rule}`);
+  assert.ok(context.includes(pointer), "Startup should point to the examples");
+  assert.ok(!context.includes(receipt), "Startup should not contain the dated receipt");
+  assert.ok(!reads.includes(examples), "Startup should not read the examples note");
+  assert.ok((await createMemoryRecall(client)([examples])).includes(receipt));
+});
+
 test("memory recall reads only selected notes and bounds each returned body", async () => {
   const paths = ["projects/lucasfth/config/work/one.md", "projects/lucasfth/config/work/two.md"];
   const { client, reads } = clientWith(paths);
