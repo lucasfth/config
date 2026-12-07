@@ -60,6 +60,7 @@ and activation steps before applying it to another machine.
 | [Command reference](COMMANDS.md) | Shell commands, key bindings, and shortcuts |
 | [Nix recovery](docs/nix-recovery.md) | Recovery after a macOS update removes Nix |
 | [Gimle setup](docs/gimle-setup.md) | Headless Mac mini profile, bootstrap prerequisites and unattended-recovery gates |
+| [Gimle Qwen](configs/gimle-qwen/README.md) | Pinned local Splash inference, Pi client metadata and rollback |
 
 ## Commands
 

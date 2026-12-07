@@ -312,7 +312,9 @@ test('native preparation ignores malformed legacy files and preserves private ca
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test('optional Gimle provider uses private loopback access without changing roles', async () => {
+test('Gimle-only Splash metadata preserves the optional endpoint, key and default role', async t => {
+  t.mock.method(os, 'platform', () => 'darwin');
+  const hostname = t.mock.method(os, 'hostname', () => 'gimle.local');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'pi-gimle-'));
   try {
     const env = { NEO_PROXY_URL: 'https://proxy.invalid', GIMLE_QWEN_BASE_URL: 'http://127.0.0.1:18789/v1', GIMLE_QWEN_KEY_FILE: '/private/gimle-key' };
@@ -323,12 +325,26 @@ test('optional Gimle provider uses private loopback access without changing role
     const { providers } = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8'));
     assert.equal(providers.gimle.baseUrl, env.GIMLE_QWEN_BASE_URL);
     assert.deepEqual(providers.gimle.models.map(model => [model.id, model.contextWindow]), [
+      ['qwen3.5-9b-4bit', 262144],
+      ['qwen4-35b-a3b', 262144],
+    ]);
+    assert.match(providers.gimle.models[1].name, /4-bit MLX \+ DFlash2/);
+    assert.equal(providers.gimle.models[1].reasoning, false);
+    assert.equal(providers.gimle.models[1].maxTokens, 4096);
+    assert.equal(providers.gimle.apiKey, '!cat /private/gimle-key');
+    const sourceRoles = JSON.parse(await readFile(path.join(sourceDir, 'roles.json'), 'utf8'));
+    assert.deepEqual(roles.default, sourceRoles.default);
+    await assert.rejects(prepareRuntime({ agentDir: dir, env: { ...env, GIMLE_QWEN_BASE_URL: 'http://public.invalid/v1' } }), /loopback/);
+
+    hostname.mock.mockImplementation(() => 'lucas-macbook-pro.local');
+    await prepareRuntime({ agentDir: dir, env });
+    const macBook = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8')).providers.gimle;
+    assert.deepEqual(macBook.models.map(model => [model.id, model.contextWindow]), [
       ['qwen3.5-9b-4bit', 139264],
       ['qwen4-35b-a3b', 131072],
     ]);
-    assert.equal(providers.gimle.models[1].reasoning, false);
-    assert.equal(providers.gimle.apiKey, '!cat /private/gimle-key');
-    assert.notEqual(roles.default.provider, 'gimle');
-    await assert.rejects(prepareRuntime({ agentDir: dir, env: { ...env, GIMLE_QWEN_BASE_URL: 'http://public.invalid/v1' } }), /loopback/);
+    assert.match(macBook.models[1].name, /GGUF/);
+    assert.equal(macBook.baseUrl, providers.gimle.baseUrl);
+    assert.equal(macBook.apiKey, providers.gimle.apiKey);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

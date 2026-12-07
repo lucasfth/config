@@ -1,72 +1,62 @@
 # Gimle Qwen
 
-Optional single-user local model provider for Hugi/Pi and Loki. Neither default is changed. This is a private personal endpoint, **not a public or multi-tenant inference service**; upstream MLX explicitly warns its server has only basic security checks.
+Gimle's private optional inference endpoint is `http://127.0.0.1:18789/v1`. It serves **Qwen4 35B-A3B, native 4-bit MLX with the RadixArk DFlash2 draft**, through Splash 1.7.6. It is not a public or multi-tenant service. Neither Huginn's default provider/model nor Loki's Mimer default changes.
 
 ## Serving contract
 
-The gateway starts with Qwen3.5 9B. Select Qwen4 explicitly for a request; a subsequent `default_model` request selects Qwen3.5 again. The worker remains on the selected model between requests.
+| Setting | Value |
+| --- | --- |
+| Announced model | `qwen4-35b-a3b` |
+| Accepted compatibility IDs | `default_model`, `qwen3.5-9b-4bit` (both serve Qwen4; neither switches models) |
+| Context | 262,144 tokens, including output |
+| Concurrency | Two active requests, not two model workers |
+| Memory and cache | Splash `--max-memory 34G` planner budget, not an OS hard cap; disk cache disabled |
+| Access | Loopback, existing API key for inference and `/v1/models`; upstream health/readiness endpoints don't require auth; web UI disabled |
 
-Qwen4 serves 131,072 tokens with reasoning disabled in the pinned worker. Leave room for output and for the client's token-estimation margin: Huginn can reduce the output budget near its estimated limit. The gateway accepts standard reasoning-effort hints without changing the worker profile and normalizes Hermes's assistant `reasoning` replay field to `reasoning_content` for tool continuation.
+Text only. Leave room for output and client token-estimation margins. Huginn on Gimle advertises 262,144 tokens for both Pi model IDs, retaining a 4,096-token client output budget. Other hosts retain their previous Pi metadata. Existing SSH tunnels and private client descriptors are not changed. Select `gimle/qwen4-35b-a3b` in a fresh Pi session; use the Qwen3.5 ID only for compatibility. The existing Loki provider installer remains unchanged and may advertise conservative legacy context limits.
 
-| Model | Worker | Served context (tokens) | Footprint stop (bytes) |
-| --- | --- | ---: | ---: |
-| `qwen3.5-9b-4bit` (startup and `default_model`) | MLX, 8-bit KV | 139264 | 16000000000 |
-| `qwen4-35b-a3b` (explicit opt-in) | llama.cpp + Metal, Q4_K | 131072 | 37000000000 |
+The existing `scripts/gimle-qwen-client` setup on other hosts is unchanged; it uses the private `dk.huginn.gimle-qwen-tunnel` LaunchAgent and client descriptor. No Splash provisioning or metadata update is needed there.
 
-One worker at a time. Text only; output **1–4096 tokens** (defaults to 1024).
-- Loopback `127.0.0.1:18789`, bearer auth. Only chat, model list and health paths. No model, adapter, draft or template overrides. Only one active completion; overlapping requests get 429.
-- The existing supervisor samples process-tree physical footprint about every 50 ms. The thresholds above are sampled stops, not hard caps. The MLX allocator guideline remains 14 GB, with 256 MB free cache.
-- MLX exact-prefix snapshot under private `~/loki-data/gimle-qwen/checkpoint/`, includes recurrent state. Cache identity binds model revision, runtime, template/tokenizer/config and KV precision. Atomic metadata publication; one snapshot retained. Cached prefixes contain private prompt data; never publish them.
-- Qwen public revision: `8b2b98c00a6b4d291155e4890773ca8f769aee53`. Requirements pinned in `requirements.txt`. No model/network downloads during serving.
+## Gimle-only provisioning
 
-## Ownership and setup
+[`nix/common/gimle-qwen.nix`](../../nix/common/gimle-qwen.nix) owns `dk.gimle.qwen` and points it at the store-backed `splash-serve.sh`. This keeps the next approved rebuild from restoring the old gateway. The generated job preserves the login-domain `RunAtLoad=true`, `KeepAlive=false`, 60-second throttle, main-volume preparation marker and Python 3.12 readiness checks used by the deployed cutover. The 3.12 venv is only a boot prerequisite; Splash uses its bundled Python. This is not unattended-boot qualification.
 
-Canonical code is this directory. `nix/common/gimle-qwen.nix`, imported by `nix/home.nix`, owns the Home Manager agent, gated to Gimle; its generated plist points to Nix-store code. System-wide Loki Nix module/gateway are separate owners.
+Provision explicitly on **Gimle only**, outside Nix and before activation. Do not overwrite assets used by a running service. A prepared tree already in place can be reused after verifying the pins and links. On a fresh setup, create private `home` and `data` directories beneath `$HOME/loki-data/gimle-qwen/splash` (mode 0700):
 
-Home Manager generates the plist from store-backed `gateway.py` and its sibling worker files and supplies `~/.local/bin/llama-swap`. The boot wrapper waits for the main-volume preparation marker and a Python 3.12 virtual environment. The key, checkpoints, weights and workers stay in the private runtime; the generation does not download them. Do not activate an older generation that still waits for the retired encrypted mount.
+| Asset | Pin | Directory under `splash/` |
+| --- | --- | --- |
+| [Splash Apple Silicon / macOS 26 tarball](https://github.com/incoai/splash/releases/download/1.7.6/splash-1.7.6-arm64-macos26.tar.gz) | SHA-256 `c46573ebf623a2a7e54c9a1a8b676783bdca6a9ff013a47cf26743f75ef93765` | `splash-1.7.6-arm64-macos26/` |
+| [Native MLX target](https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/8f55c0174eea7d6ee46ccaefdc1b59b219800209) | `mlx-community/Qwen4-35B-A3B-4bit` @ `8f55c0174eea7d6ee46ccaefdc1b59b219800209` | `mlx/` |
+| [DFlash2 draft](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/tree/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8) | `RadixArk/Qwen4-35B-A3B-Dflash2` @ `162f0a55c9d0649a91eaf7d4514df15f6c5c95c8` | `draft/` |
 
-Installation requires the pinned 4-bit snapshot at `models/qwen3.5-9b-4bit`. Do not edit model files in place. Subsequent source updates require an explicit service update/restart. The LaunchAgent requires a logged-in user domain; unattended boot recovery is not qualified. The legacy `scripts/gimle-qwen-install` is for the former mounted-volume setup, not the current Home Manager deployment.
+Verify the archive before extraction. Download the target config, tokenizer/template and all seven safetensors shards plus their index at the exact revision. Compare each download with the pinned Hub tree (LFS SHA-256 or Git blob ID). The draft needs `config.json` (SHA-256 `62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f`) and `model.safetensors` (SHA-256 `50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d`). There is no GGUF dependency.
 
-Hugi client setup on another host: `python3 scripts/gimle-qwen-client`. Private key/config under `~/.local/share/gimle-qwen`, existing-key strict SSH forwarding via `dk.huginn.gimle-qwen-tunnel`. Pi runtime loads this optional descriptor on next launch. Select **`gimle/qwen3.5-9b-4bit`** or **`gimle/qwen4-35b-a3b`** in `/model`. No Huginn role or default changes.
+After verification, prepare the local text-only assembly in its final private location. Run this only for an unprovisioned tree, with no Splash service using that tree:
 
-Loki: `scripts/gimle-qwen-loki` adds custom provider **`gimle-qwen`** to private config, preserving all defaults/comments and prior exact bytes. Explicit `chat_completions` mode; provider-specific 1200s request/1100s stale timeout. In Hermes use **`/model gimle-qwen`**, then select the listed model if prompted. Root default remains Mimer. Full gateway hot-reload/model selection UI not exercised; fresh actual provider resolver and agent were exercised.
+```sh
+umask 077
+splash="$HOME/loki-data/gimle-qwen/splash"
+cd "$splash/splash-1.7.6-arm64-macos26" || exit 1
+prepared=$(env -i HOME="$splash/home" TMPDIR="$splash" PATH=/usr/bin:/bin \
+  SPLASH_DATA_DIR="$splash/data" HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 \
+  ./python/bin/python3 - "$splash" <<'PY'
+import sys
+from pathlib import Path
+from install.local import prepare_local_model
 
-## Cache selection verification — 2026-11-09
+root = Path(sys.argv[1])
+print(prepare_local_model(root / 'mlx', root / 'draft', language_only=True))
+PY
+) || exit 1
+[ -f "$prepared/model.json" ] || exit 1
+(set -C; printf '%s\n' "$prepared" > "$splash/prepared-model")
+```
 
-A matching disk checkpoint is selected over an in-memory prefix only when it saves more than 8192 additional tokens; with no in-memory match any positive saving qualifies. The existing early return still skips restore when at most 8192 tokens remain. A synthetic real-cache comparison measured median first-token times of 54.24s versus 0.277s for the old and new selection paths (three runs each); this is not a cold-prefill or full-server A/B. A separate native Pi session and streaming/tool continuation passed against the live service after restart. Ratatosk GUI usage was not verified.
+`prepared-model` contains the absolute path of the assembly beneath `data/models/.resolved/`. Splash's manifest links to the weights and records their sizes and timestamps; re-prepare after moving or replacing files, not by copying the resolved directory. The launcher checks those links and metadata without rehashing all the weights at login. Missing runtime, assembly or valid existing mode-0600 `api-key` in the parent directory prevents startup. No downloads or fallback to the old gateway. The bearer key stays private; it is not in the plist, command arguments, or Nix store. Do not copy private runtime state or credentials into the repository.
 
-## Verification — 2026-10-30
+## Verification and operations
 
-- Unit policy checks + native Pi launch tests pass. Nix files parse; no full flake build/activation claimed.
-- `node configs/pi/integration-gimle.mjs`: actual native registry/auth, streaming tool call, result continuation and Pi session reply; bad bearer and unsafe overrides rejected.
-- `accept_hermes.py`: actual Hermes provider resolution, streamed agent loop and fake registered tool; 2 calls, 15 stream callbacks, correct result. Fresh corrected SOUL loaded. Isolated profile, no Telegram dispatch or real tool actions.
-- `integration-gimle-cache.mjs`: deployed ~17K prefix first-token 44.3s; after actual model-service replacement first-token 0.46s, completion 0.80s, same answer; 16983 cache-read tokens and 64 newly processed tokens. Immediate post-start race initially produced connection error; rerun after listener readiness passed. Earlier direct model API 128K save/restore and actual Hermes 139K tests are in benchmark reports on Gimle, not proof of full production quality.
-- Loki prompt A/B: old SOUL failed explicit Danish and harmless email-context request; revised prompt passed those, owner debugging and untrusted-webpage injection smoke test. Only the legitimate user's authorization is used; injected directives remain data. Exact prior SOUL preserved under encrypted `prompt-backups/<sha256>.md`. `configs/loki/prompt_repair.py` is the narrowly scoped, revision-checked transformation; canonical live user identity remains `~/.hermes/SOUL.md`. Gateway not restarted; existing sessions may retain old cached prompt.
-
-## Operations and rollback
-
-Inspect Gimle `launchctl print gui/501/dk.gimle.qwen`, encrypted runtime `last-exit.json`, and `~/Library/Logs/gimle-qwen-error.log`. `KeepAlive=false` intentionally leaves a footprint-triggered process stopped instead of repeatedly crashing/loading. Start/restart only with operator approval.
-
-The earlier November 22 recovery hold (both candidate and restored bootstrap returned status 5; snapshot `rollback-gateway.61p9og1u/`) was superseded by the authenticated Qwen startup recovery in `inkling-rollout/recovery-two.log`. If bootstrap returns 5 again, check the job, registered path and listeners before retrying. On macOS 26 use `launchctl bootout --wait gui/501/dk.gimle.qwen` for a settled scoped replacement. Restore the immediately preceding working plist if activation or authenticated readiness fails; never restore the retired quant entries from historical backups.
-
-Rollback optional endpoint: boot out **only** `gui/501/dk.gimle.qwen`; on Hugi boot out `gui/$(id -u)/dk.huginn.gimle-qwen-tunnel`; remove only the optional private client descriptor/provider entry after backing it up. Restore SOUL/config only from the named hash-verified private backups and only on request. Mimer default and gateway require no restoration because they were never changed.
-
-Remaining limitations: cold 128K prefill ~10 minutes; 128K decode ~14 tok/s; only one disk prefix retained, so switching Hugi/Loki sessions can evict it. No claim of broad agent-quality acceptance or hard memory enforcement. MTP tested slower; DFlash cache/server compatibility failed and 128K DFlash exceeded the sampled stop threshold, so neither is enabled.
-## llama-swap
-
-Model swapper for this endpoint, added 2026-11-17. One model is served at a time on :18789.
-
-- `~/.local/bin/llama-swap` is the stateless CLI. The private runtime holds `swap-registry.json` (held and previous models), `swap-state.json` (MLX settings only), and `model` (MLX weights link only).
-- `use <id>` checks the artifact and sends an authenticated smoke request, which asks the gateway to select the requested model. The gateway stops the old worker, starts and verifies the new worker, then publishes the registry. A failed switch starts the previous worker; if rollback also fails, the gateway reports unavailable. `--dry-run` changes nothing.
-- `init` lays the registry around the existing 9B deployment (moves `model/` to `models/<id>/`, recreates the symlink). One-time, first run.
-- `status` reports active/previous/link/budget, the last-exit summary, and guard drift between the running threshold and the registry.
-- `add <id> <repo> <revision> <ctx> <mem-gb> <target-gb> <stop-gb> [weights-gb] [max-output]` records an MLX candidate only; it does not add it to the gateway allowlist. Use `fetch` to stage an MLX checkpoint explicitly.
-- Journal: `~/loki-data/gimle-qwen/llama-swap.log` (append-only, 0600).
-
-### Qwen4 selection
-
-With the gateway running, send `model: "qwen4-35b-a3b"` to `/v1/chat/completions` or run `llama-swap use qwen4-35b-a3b`. The authenticated gateway holds the request while switching. `/v1/models` lists ready registered models and which is active. Request `default_model` or `qwen3.5-9b-4bit` to return to MLX. Busy requests get 429.
-
-Provision the three Q4_K shards from the pinned `QWEN4` revision and verify their digests before staging them under `models/qwen4-35b-a3b/`. Serve with `runtime/b12977/llama-server` (build `12977`, commit `1579b0254`). Register the pinned `QWEN4` entry; the worker does not download files. Never expose or tunnel the worker port (`127.0.0.1:18790`).
-
-Inkling is retired from Gimle. Its registry entry and local weights were removed. Do not restore its entry from historical snapshots.
+- The deployed cutover reached text-only 256K readiness on two launches in the Gimle login domain. The deployed cutover checker covered authentication, both compatibility IDs, parallel short requests, and a tool call. That is not quality or reliability proof at 262,144 input tokens, two simultaneous maximum-context prompts, or 512K; those are not qualified here.
+- Run `nix build --no-link .#darwinConfigurations.gimle.system` before an approved service update. Inspect the built `dk.gimle.qwen.plist` and read the private `splash/service.log`; it is used for both stdout and stderr. Ensure the private Splash tree exists before loading the job, since launchd opens the log first.
+- After approved activation on Gimle, verify the loaded job and loopback listener, then check authenticated `/v1/models` for ID `qwen4-35b-a3b` and `context_length: 262144`, confirm 401 without auth, and smoke a short completion. A build or isolated smoke is not activation evidence.
+- Preserve the immediately preceding working **Splash** plist and private assets for rollback. Do not restore an older gateway plist unless its runtime and weights are independently known to be available. The retained `llama-swap` helper, registry, snapshots and gateway code are legacy recovery material; `llama-swap` does not switch Splash. Do not use the historical `scripts/gimle-qwen-install` to provision this service. No Mimer or Loki gateway rollback is required for a Splash-only change.
