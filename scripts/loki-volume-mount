@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Idempotently unlock Gimle's encrypted image without exposing its root-only key."""
+"""Mount only Gimle's designated encrypted native APFS volume."""
 import os
 from pathlib import Path
 import plistlib
@@ -8,41 +8,34 @@ import socket
 import stat
 import subprocess
 
-BASE = Path('/Library/Application Support/Loki')
-IMAGE = BASE / 'LokiData.sparsebundle'
-KEY = BASE / 'volume.key'
+VOLUME_UUID = '44ECC35F-62A5-4F26-8475-2DBD481A6271'
 MOUNT = Path('/Users/gimle/loki-data')
-HDIUTIL = '/usr/bin/hdiutil'
+DISKUTIL = '/usr/sbin/diskutil'
 
 
-def verify_mount():
-    info = plistlib.loads(subprocess.check_output([HDIUTIL, 'info', '-plist']))
-    matches = [image for image in info.get('images', [])
-               if Path(image.get('image-path', '')).resolve() == IMAGE.resolve()]
-    assert len(matches) == 1, 'Expected Loki image is not attached'
-    assert any(entity.get('mount-point') == str(MOUNT)
-               for entity in matches[0].get('system-entities', [])), 'Wrong image at Loki mountpoint'
-    account = pwd.getpwnam('gimle')
-    assert MOUNT.stat().st_uid == account.pw_uid, 'Wrong volume owner'
-    assert stat.S_IMODE(MOUNT.stat().st_mode) == 0o700, 'Unsafe volume permissions'
+def volume_info(target):
+    info = plistlib.loads(subprocess.check_output([DISKUTIL, 'info', '-plist', target]))
+    assert info.get('VolumeUUID') == VOLUME_UUID, 'Wrong Loki volume UUID'
+    assert info.get('FilesystemType') == 'apfs' and info.get('FileVault') is True, 'Expected encrypted APFS volume'
+    assert info.get('Locked') is False, 'Unlock LokiNative locally before starting Loki'
+    return info
 
 
 def main():
     assert os.geteuid() == 0 and socket.gethostname() == 'gimle', 'Root on Gimle required'
-    for path, mode in [(BASE, 0o700), (KEY, 0o600)]:
-        meta = path.lstat()
-        assert not stat.S_ISLNK(meta.st_mode), 'Symlink in private storage path'
-        assert meta.st_uid == 0 and stat.S_IMODE(meta.st_mode) == mode, 'Unsafe key ownership or mode'
-    assert IMAGE.is_dir() and not IMAGE.is_symlink(), 'Expected disk image missing'
     assert MOUNT.is_dir() and not MOUNT.is_symlink(), 'Expected mountpoint missing'
     if not MOUNT.is_mount():
         assert not any(MOUNT.iterdir()), 'Refuse to hide files beneath mountpoint'
-        encrypted = plistlib.loads(subprocess.check_output([HDIUTIL, 'isencrypted', str(IMAGE), '-plist']))
-        assert encrypted.get('encrypted') is True, 'Refuse unencrypted image'
-        subprocess.run([HDIUTIL, 'attach', str(IMAGE), '-stdinpass', '-mountpoint', str(MOUNT),
-                        '-nobrowse', '-owners', 'on'], input=KEY.read_bytes(), check=True,
-                       stdout=subprocess.DEVNULL)
-    verify_mount()
+        assert not volume_info(VOLUME_UUID).get('MountPoint'), 'LokiNative is mounted elsewhere'
+        subprocess.run([DISKUTIL, 'mount', 'nobrowse', '-mountPoint', str(MOUNT), VOLUME_UUID], check=True)
+    assert MOUNT.is_mount(), 'Expected mountpoint unavailable'
+    info = volume_info(str(MOUNT))
+    assert info.get('MountPoint') == str(MOUNT), 'Wrong Loki mountpoint'
+    assert info.get('GlobalPermissionsEnabled') is True, 'Loki volume ownership must be enabled'
+    assert info.get('WritableVolume') is True, 'Loki volume must be writable'
+    meta = MOUNT.stat()
+    assert meta.st_uid == pwd.getpwnam('gimle').pw_uid, 'Wrong volume owner'
+    assert stat.S_IMODE(meta.st_mode) == 0o700, 'Unsafe volume permissions'
     print('Loki encrypted volume ready')
 
 

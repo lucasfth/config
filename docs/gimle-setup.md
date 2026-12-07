@@ -54,20 +54,35 @@ receipt; it never uses `--replace`. Failed starts retry with a 30-second throttl
 Successful exits stay stopped. Private configuration and runtime live inside
 the encrypted volume; no secrets or migration state belong in the repository.
 
-## Boot-chain source — 2026-10-25
+## Boot-chain source — LokiNative (pending activation)
 
 `nix/darwin/gimle.nix` is host-scoped: automatic restart after power failure,
-no system sleep, and `dk.loki.volume` at boot. macOS changes from
-`autorestartatconnect` to `autorestart` when applying restart-after-failure.
-Failed unlocks retry with a 30-second throttle; successful unlocks exit without
-polling. The mount helper checks the exact image, owner and permissions and
-passes the key through stdin.
+no system sleep, and `dk.loki.volume` at boot. The mount helper checks for
+native encrypted APFS volume `LokiNative` (UUID
+`44ECC35F-62A5-4F26-8475-2DBD481A6271`) at `/Users/gimle/loki-data`. It never
+hides an existing directory tree, accepts another volume, unmounts a staging
+mount, or reads the legacy disk-image key. Ownership must be enabled and
+the mounted root must be writable and owned by `gimle` with mode `0700`.
 
-Encrypted storage: `/Library/Application Support/Loki/LokiData.sparsebundle`,
-root-only `volume.key` beside it, mounted at `/Users/gimle/loki-data`. Lucas
-approved unattended on-host key storage. This protects the image separately,
-not against a disk-level attacker who can obtain both image and key. Secrets
-and health data must never enter Git. A reboot/power test is still required.
+This source is not active on Gimle. Do not activate it until the runtime and
+application data have been migrated and verified on `LokiNative`.
+
+This is **manual unlock after reboot**, not unattended recovery. On Gimle,
+with an empty mountpoint and the verified runtime already on the encrypted
+volume, unlock locally with `diskutil apfs unlockVolume
+44ECC35F-62A5-4F26-8475-2DBD481A6271 -mountpoint /Users/gimle/loki-data`.
+Enter the passphrase at the prompt, never in the command line or in Git.
+Launchd retries failed starts on its existing 30-second throttle. Verify the
+volume UUID at the live path, the dashboard, and a real gateway reply; a
+reboot or listening process alone does not qualify recovery.
+
+The historical boot path used `LokiData.sparsebundle` and a root-only
+`volume.key` under `/Library/Application Support/Loki`. Do not reuse the
+image key or remove the retained image as part of this change. Restoring
+the startup-disk directory alone is not a rollback: the current service
+launchers require a mount. Rehearse service recovery before stopping the
+running dashboard; do not activate an older whole-system generation merely
+to bypass encryption.
 
 `services.gimle.tailscaleAtBoot` defaults to false; the Gimle host explicitly
 enables it after the approved GUI-to-daemon handoff on 2026-10-25. The daemon
