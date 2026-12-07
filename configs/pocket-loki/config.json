@@ -1,0 +1,6 @@
+{
+  "label": "Pocket Loki",
+  "icon": "/mnt/SDCARD/Icons/Default/app/terminal.png",
+  "launch": "launch.sh",
+  "description": "Loki for Miyoo Mini Plus"
+}
