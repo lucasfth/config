@@ -134,7 +134,12 @@ async function discoverProxyModels(endpoint, env, fetchModels) {
 export async function prepareRuntime({ agentDir, env = process.env, fetchModels }) {
   agentDir = path.resolve(agentDir);
   const sourceRoles = await jsonFile(path.join(sourceDir, 'roles.json'));
+  const qwen = await jsonFile(path.join(sourceDir, 'qwen-model.json'));
+  const retiredMimerId = 'Qwen3.8-27B-UD-Q6_K_L.gguf';
   const roles = { ...sourceRoles, ...await jsonFile(path.join(agentDir, 'roles.json')) };
+  for (const role of Object.values(roles)) {
+    if (['mimer', 'neo-proxy'].includes(role?.provider) && role.modelId === retiredMimerId) role.modelId = qwen.id;
+  }
   const sourceSettings = await jsonFile(path.join(sourceDir, 'settings.json'));
   const previous = await jsonFile(path.join(agentDir, 'settings.json'));
   const endpoint = env.NEO_PROXY_URL;
@@ -210,7 +215,6 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     'app.clipboard.pasteImage': [...new Set(['ctrl+v', 'super+v', ...(Array.isArray(clipboardKeys) ? clipboardKeys : typeof clipboardKeys === 'string' ? [clipboardKeys] : [])])],
   });
   const configuredModels = await jsonFile(path.join(agentDir, 'models.json'));
-  const qwen = await jsonFile(path.join(sourceDir, 'qwen-model.json'));
   const requiredModels = requiredProxyModels();
   const requiredIds = new Set(requiredModels.map(model => model.id));
   const discovered = await discoverProxyModels(normalizedEndpoint, env, fetchModels);
@@ -221,7 +225,7 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     // With a live catalogue, persisted entries for ids no longer served are stale relics and are
     // dropped; the persisted list is retained as the offline fallback when discovery is unavailable.
     ...(configuredModels.providers?.['neo-proxy']?.models ?? []).filter(model => !requiredIds.has(model.id) && (discovered.length === 0 || discovered.some(d => d.id === model.id))), qwen,
-  ].map(model => [model.id, model])).values()];
+  ].filter(model => model.id !== retiredMimerId).map(model => [model.id, model])).values()];
   const providers = { ...configuredModels.providers, 'neo-proxy': {
     ...configuredModels.providers?.['neo-proxy'],
     baseUrl: normalizedEndpoint.href.replace(/\/$/, ''), api: 'openai-completions', apiKey: '$NEO_PROXY_API_KEY', models,
@@ -235,7 +239,7 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     if (!/^\/[A-Za-z0-9_./-]+$/.test(keyFile)) throw new Error('MIMER_QWEN_KEY_FILE must be an absolute shell-safe path.');
     providers.mimer = { ...providers.mimer, baseUrl: url.href.replace(/\/$/, ''),
       api: 'openai-completions', apiKey: `!cat ${keyFile}`,
-      models: [...(providers.mimer?.models ?? []).filter(model => model.id !== qwen.id), qwen] };
+      models: [...(providers.mimer?.models ?? []).filter(model => model.id !== qwen.id && model.id !== retiredMimerId), qwen] };
   }
   const gimlePrivate = await jsonFile(path.join(os.homedir(), '.local/share/gimle-qwen/client.json'));
   const gimleEndpoint = env.GIMLE_QWEN_BASE_URL || gimlePrivate.baseUrl;

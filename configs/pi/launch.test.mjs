@@ -149,10 +149,10 @@ test('Mimer uses the OpenAI v1 base path and keeps the Qwen compatibility alias'
     assert.equal(providers.mimer.baseUrl, 'http://mimer.invalid:8080/v1');
     assert.equal(providers.mimer.api, 'openai-completions');
     assert.equal(providers.mimer.apiKey, '!cat /private/mimer-key');
-    assert.equal(providers.mimer.models[0].id, 'Qwen3.8-27B-UD-Q6_K_L.gguf');
+    assert.equal(providers.mimer.models[0].id, 'Qwen4-35B-A3B-Q6_K.gguf');
     const qwen = providers.mimer.models[0];
     assert.equal(qwen.reasoning, true);
-    assert.equal(qwen.contextWindow, 262144);
+    assert.equal(qwen.contextWindow, 491520);
     assert.equal(qwen.maxTokens, 16384);
     assert.equal(qwen.compat.thinkingFormat, 'qwen-chat-template');
     assert.equal(qwen.compat.maxTokensField, 'max_tokens');
@@ -291,7 +291,9 @@ test('native preparation ignores malformed legacy files and preserves private ca
   const env = { NEO_PROXY_URL: 'https://proxy.invalid', MIMER_BASE_URL: 'http://mimer.invalid:8080/' };
   try {
     const extra = { id: 'private-model', reasoning: false, input: ['text'], contextWindow: 8192, maxTokens: 1024 };
-    await writeFile(path.join(dir, 'models.json'), JSON.stringify({ providers: { 'neo-proxy': { models: [extra, { id: 'Qwen3.8-27B-UD-Q6_K_L.gguf', reasoning: false }] }, mimer: { baseUrl: 'http://saved.invalid:8080', models: [extra] }, custom: { baseUrl: 'https://custom.invalid/v1', models: [extra] } } }));
+    const retired = { id: 'Qwen3.8-27B-UD-Q6_K_L.gguf', reasoning: false };
+    await writeFile(path.join(dir, 'models.json'), JSON.stringify({ providers: { 'neo-proxy': { models: [extra, retired] }, mimer: { baseUrl: 'http://saved.invalid:8080', models: [extra, retired] }, custom: { baseUrl: 'https://custom.invalid/v1', models: [extra] } } }));
+    await writeFile(path.join(dir, 'roles.json'), JSON.stringify({ slow: { provider: 'neo-proxy', modelId: retired.id, thinkingLevel: 'minimal' } }));
     // Put poison legacy files in a separate location; native MCP state stays valid.
     const legacy = path.join(dir, 'legacy');
     await mkdir(legacy);
@@ -300,7 +302,12 @@ test('native preparation ignores malformed legacy files and preserves private ca
     for (let i = 0; i < 2; i++) await prepareRuntime({ agentDir: dir, env, ompDir: legacy });
     const { providers } = JSON.parse(await readFile(path.join(dir, 'models.json'), 'utf8'));
     assert.equal(providers.mimer.baseUrl, 'http://mimer.invalid:8080/v1');
-    assert.equal(providers['neo-proxy'].models.filter(m => m.id === 'Qwen3.8-27B-UD-Q6_K_L.gguf').length, 1);
+    const { slow } = JSON.parse(await readFile(path.join(dir, 'roles.json'), 'utf8'));
+    assert.deepEqual(slow, { provider: 'neo-proxy', modelId: 'Qwen4-35B-A3B-Q6_K.gguf', thinkingLevel: 'minimal' });
+    for (const provider of ['neo-proxy', 'mimer']) {
+      assert.equal(providers[provider].models.filter(m => m.id === 'Qwen4-35B-A3B-Q6_K.gguf').length, 1);
+      assert.ok(!providers[provider].models.some(m => m.id === 'Qwen3.8-27B-UD-Q6_K_L.gguf'));
+    }
     assert.deepEqual(providers['neo-proxy'].models.find(m => m.id === extra.id), extra);
     assert.deepEqual(providers.mimer.models.find(m => m.id === extra.id), extra);
     await prepareRuntime({ agentDir: dir, env: { NEO_PROXY_URL: env.NEO_PROXY_URL } });

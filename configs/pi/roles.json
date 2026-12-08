@@ -9,6 +9,6 @@
   "commit": { "provider": "neo-proxy", "modelId": "gpt-6-luna", "thinkingLevel": "medium" },
   "designer": { "provider": "neo-proxy", "modelId": "claude-opus-5-5", "thinkingLevel": "high" },
   "tiny": { "provider": "neo-proxy", "modelId": "claude-haiku-5-5", "thinkingLevel": "minimal" },
-  "slow": { "provider": "neo-proxy", "modelId": "Qwen3.8-27B-UD-Q6_K_L.gguf", "thinkingLevel": "minimal" },
+  "slow": { "provider": "neo-proxy", "modelId": "Qwen4-35B-A3B-Q6_K.gguf", "thinkingLevel": "minimal" },
   "judge": { "provider": "neo-proxy", "modelId": "jev-latest", "thinkingLevel": "off" }
 }

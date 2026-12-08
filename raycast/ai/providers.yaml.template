@@ -5,10 +5,10 @@ providers:
     api_keys:
       mimer: ${MIMER_API_KEY}
     models:
-      - id: Qwen3.8-27B-UD-Q6_K_L.gguf
-        name: Qwen3.8-27B (Mimer)
-        description: Qwen3.8-27B served by Mimer
-        context: 262144
+      - id: Qwen4-35B-A3B-Q6_K.gguf
+        name: Qwen4 35B A3B (Mimer)
+        description: Qwen4 35B A3B Q6 served by Mimer
+        context: 491520
         abilities:
           temperature:
             supported: true

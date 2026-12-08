@@ -1,9 +1,9 @@
 {
-  "id": "Qwen3.8-27B-UD-Q6_K_L.gguf",
-  "name": "Mimer Qwen3.8-27B (TabbyAPI EXL3)",
+  "id": "Qwen4-35B-A3B-Q6_K.gguf",
+  "name": "Mimer Qwen4 35B A3B (Q6)",
   "reasoning": true,
   "input": ["text", "image"],
-  "contextWindow": 262144,
+  "contextWindow": 491520,
   "maxTokens": 16384,
   "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
   "compat": {
