@@ -3,13 +3,13 @@ import argparse
 import json
 from pathlib import Path
 
-from . import extract, patterns, review, evaluate, cycle, cron
+from . import extract, patterns, review, evaluate, cycle, cron, harness_failures
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
-    for action in ('extract', 'cron'):
+    for action in ('extract', 'cron', 'mine-harness'):
         command = commands.add_parser(action)
         command.add_argument('--config', type=Path, required=True)
     for action, fields in [('triage', ('vault', 'state', 'skills', 'findings')),
@@ -23,6 +23,13 @@ def main():
     load = lambda path: json.loads(path.read_text())
     if args.action == 'cron':
         return cron.run(args.config)
+    if args.action == 'mine-harness':
+        try:
+            report = harness_failures.run(load(args.config))
+        except (OSError, ValueError, KeyError, TypeError):
+            report = {'state': 'skipped-miner-error'}
+        print(json.dumps(report, ensure_ascii=False))
+        return int(not report.get('sources') or any(s != 'complete' for s in report['sources'].values()))
     if args.action == 'extract':
         result = extract.nightly(args.config)
         failed = bool(result.get('errors'))

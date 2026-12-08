@@ -38,6 +38,23 @@ class EvalTests(unittest.TestCase):
             self.assertFalse(result['qualified'])
             self.assertEqual(result['state'], 'fixture-only')
 
+    def test_mined_case_requires_operator_review_and_an_authored_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            suite, packet, traces = self.fixture(root)
+            case = suite['cases'][0]
+            case.update(status='candidate', session_id_hash='a' * 64)
+            for flag in (None, False, 'true', 1):
+                case['operator_reviewed'] = flag
+                with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'operator review'):
+                    evaluation.compare(root, suite, packet, traces)
+            case['operator_reviewed'] = True
+            prompt = case.pop('prompt')
+            with self.assertRaisesRegex(ValueError, 'authored fixture'):
+                evaluation.compare(root, suite, packet, traces)
+            case['prompt'] = prompt
+            self.assertEqual(evaluation.compare(root, suite, packet, traces)['state'], 'fixture-only')
+
     def test_missing_harness_case_trial_and_regression_block_qualification(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

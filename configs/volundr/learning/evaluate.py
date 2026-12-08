@@ -18,6 +18,13 @@ def compare(root, suite, packet, traces):
     cases = {case['id']: case for case in suite['cases']}
     if not cases or len(cases) != len(suite['cases']) or len(cases) > 30:
         raise ValueError('Invalid evaluation cases')
+    for case in cases.values():
+        if case.get('status') == 'candidate' or 'session_id_hash' in case:
+            if case.get('operator_reviewed') is not True:
+                raise ValueError('Mined cases require operator review')
+            prompt, expected = case.get('prompt'), case.get('expected')
+            if not isinstance(prompt, str) or not prompt.strip() or not isinstance(expected, dict) or not expected:
+                raise ValueError('Mined cases require an authored fixture with a prompt and expected claims')
     results, native, identities = {}, True, {}
     for trace in traces:
         key = (trace['harness'], trace['variant'], trace['case'], trace['trial'])
