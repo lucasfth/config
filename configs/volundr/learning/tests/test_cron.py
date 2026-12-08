@@ -46,5 +46,63 @@ class CronTests(unittest.TestCase):
                 self.assertEqual(cron.run(config),1)
             self.assertEqual(json.loads(output.getvalue())['state'],'boundary-violation')
 
+    def test_miner_skip_is_reported_in_the_same_line_without_changing_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / 'config.json'
+            config.write_text(json.dumps({'enabled': True, 'state': str(root / 'state'),
+                'vault': str(root / 'vault'), 'harness_failures': {
+                    'hermes_db': str(root / 'missing.db'), 'pi_sessions': str(root / 'missing')}}))
+            result = {'errors': [], 'guidance_applied': False, 'skills_changed': False}
+            for code in (0, 1):
+                if code:
+                    result['errors'] = ['PRIVATE_FAILURE']
+                with patch.object(cron.extract, 'nightly', return_value=result) as extract, \
+                     contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(cron.run(config), code)
+                extract.assert_called_once_with(config)
+                self.assertEqual(len(output.getvalue().splitlines()), 1)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report['harness_failures']['sources'],
+                                 {'loki': 'skipped-unreadable', 'hugi': 'skipped-unreadable'})
+                self.assertNotIn(str(root), output.getvalue())
+                self.assertNotIn('PRIVATE_FAILURE', output.getvalue())
+
+
+    def test_unsafe_shared_state_skips_only_miner_and_preserves_extraction_exit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / 'config.json'
+            state = root / 'sessions' / 'state'
+            config.write_text(json.dumps({'enabled': True, 'state': str(state),
+                'vault': str(root / 'vault'), 'harness_failures': {
+                    'hermes_db': str(root / 'history.db'), 'pi_sessions': str(state.parent)}}))
+            run_miner = cron.harness_failures.run
+
+            def mine_without_writes(config):
+                with patch.object(Path, 'mkdir') as mkdir, patch.object(Path, 'open') as open_path, \
+                     patch.object(cron.harness_failures.fcntl, 'flock') as lock, \
+                     patch.object(cron.harness_failures, 'save') as save:
+                    report = run_miner(config)
+                for operation in (mkdir, open_path, lock, save):
+                    operation.assert_not_called()
+                return report
+
+            for code, status in ((0, 'complete'), (1, 'partial-failure')):
+                with self.subTest(status=status):
+                    result = {'errors': ['failure'] if code else [],
+                              'guidance_applied': False, 'skills_changed': False}
+                    with patch.object(cron.extract, 'nightly', return_value=result) as extract, \
+                         patch.object(cron.harness_failures, 'run', side_effect=mine_without_writes) as mine, \
+                         contextlib.redirect_stdout(io.StringIO()) as output:
+                        exit_code = cron.run(config)
+                    extract.assert_called_once_with(config)
+                    mine.assert_called_once()
+                    self.assertEqual(exit_code, code)
+                    report = json.loads(output.getvalue())
+                    self.assertEqual(report['state'], status)
+                    self.assertEqual(report['harness_failures'], {'state': 'skipped-unsafe-state'})
+                    self.assertFalse((state / 'harness-failures').exists())
+
 
 if __name__ == '__main__': unittest.main()

@@ -15,6 +15,7 @@ handoff notes; Volundr owns reviewed reusable procedures.
 | `evaluate.py` | Captured-run comparison; failed calls never count as answers |
 | `cycle.py` | Connect reviewed findings and supplied candidates; preserve immutable receipts |
 | `cron.py` | Private extraction receipt, count-only output and honest partial-failure exit |
+| `harness_failures.py` | Offline session-history miner; redacted regression candidates and count-only trends |
 | `evaluate_hermes.py` | Explicitly budgeted native scratch-profile evaluation only |
 | `fixtures/pilots.json` | Public development cases, never an untouched acceptance set |
 | `tests/` | Fixture-only tests, including actual transport and CLI boundaries |
@@ -32,6 +33,7 @@ From `configs/volundr/`:
 python3 -m learning --help
 python3 -m learning extract --config /private/extraction.json
 python3 -m learning cron --config /private/extraction.json
+python3 -m learning mine-harness --config /private/miner.json
 python3 -m learning cycle --vault /private/vault --state /private/aar-state \
   --skills /private/volundr --findings /private/reviewed-findings.json \
   --candidates /private/candidate-files.json
@@ -50,6 +52,55 @@ For `loki_job.py learning`, an explicitly configured private
 `reviewed-inputs-only`. This adapter is opt-in; no scheduler is created.
 The config cannot establish trust merely by calling itself reviewed. An operator
 must inspect the supplied findings and incident identities first.
+
+## Harness-failure candidates
+
+To opt into mining on an enabled extraction config, add `harness_failures`:
+
+```json
+{
+  "state": "/private/aar-state",
+  "vault": "/private/muninn",
+  "harness_failures": {
+    "hermes_db": "/Users/gimle/loki-data/live/hermes/state.db",
+    "pi_sessions": "/Users/gimle/.local/share/huginn-pi/agent/sessions"
+  }
+}
+```
+
+For a no-provider dry run, use this config with `mine-harness` and a fresh
+private scratch `state`. It never invokes AAR extraction. The existing enabled
+`cron` command embeds the same count/status report in its single JSON line;
+miner skips do not change extraction status or exit codes. A standalone scan
+returns nonzero if either source was skipped. No job is installed or changed.
+
+First run backfills visible history. Later runs read Hermes rows past the last
+message ID and complete Pi lines past each file’s byte offset. Private atomic
+`state/harness-failures/{loki,hugi}.json` checkpoints contain candidates, hashed
+stream state and aggregate counts. No transcript excerpts are copied verbatim:
+the miner emits only fixed diagnostic lines and checks them with the privacy gate.
+A missing/unreadable source does not advance its checkpoint. The tool × model
+rates are separate per harness: explicit failures over observed results,
+excluding designed work coordination rejections, over the last seven complete
+UTC days versus the previous seven. `—` means one window has no denominator.
+The `patch` totals cover all observed history, not just those windows.
+
+A mined record stays `candidate`. To include one in an acceptance suite, review
+it outside the miner, copy it with its ID and provenance into a separate
+schema-1 suite, author a sanitized `prompt` and nonempty `expected` claims, and
+set `operator_reviewed: true` on the copied case. `evaluate.compare` rejects
+unreviewed mined cases. The flag is a manual gate, not authentication or proof
+of holdout isolation; it does not run providers or authorize publication.
+Existing public pilot fixtures are unchanged.
+
+Signals are heuristic: Hermes attributes calls to its session model; Pi uses
+the emitting assistant’s model when linked. Only recorded results count.
+A retry case requires three distinct linked single-call attempts with the same
+tool and arguments, without an intervening result or user turn that breaks the
+streak. Missing patch arguments are argument failures, not mismatches.
+Wording-based completion/correction detection can miss or misclassify events.
+Checkpoints assume append-oriented histories; old edits, branches and deletions
+are not retroactively reconciled.
 
 ## Receipts and safety
 

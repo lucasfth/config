@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from uuid import uuid4
-from . import extract
+from . import extract, harness_failures
 
 
 def run(config_path):
@@ -41,6 +41,12 @@ def run(config_path):
             summary = {'state':'failed','error_type':type(error).__name__}
             receipt = {'schema':1,'started':started,'finished':datetime.now(timezone.utc).isoformat(),
                        'status':'failed','error_type':type(error).__name__}
+        if config.get('harness_failures') is not None:
+            try:
+                summary['harness_failures'] = harness_failures.run(config)
+            except Exception:
+                # Best effort and isolated from extraction and its exit codes.
+                summary['harness_failures'] = {'state': 'skipped-miner-error'}
         name = 'runs/' + uuid4().hex + '.json'
         extract.save(extract.safe(state,name),json.dumps(receipt,indent=2)+'\n')
         extract.save(extract.safe(state,'last-run.json'),json.dumps({'receipt':name,'summary':summary})+'\n')
