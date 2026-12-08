@@ -1,3 +1,13 @@
+# Raycast custom AI providers — secret-free template.
+# Home Manager expands this into ~/.local/state/raycast-ai/providers.yaml during
+# activation using values from nix_secrets. Keep real credentials out of this file.
+#
+# Required environment variables (exported by the generator):
+#   $MIMER_BASE_URL        — Mimer backend base URL (e.g. http://100.x.x.x:8080)
+#   $MIMER_API_KEY         — Mimer API key (optional; from ~/.local/share/huginn-pi/mimer-qwen.key)
+#   $GIMLE_QWEN_API_KEY    — Gimle Qwen API key (from ~/.local/share/gimle-qwen/api-key)
+#   $NEO_PROXY_URL         — Neo proxy URL
+#   $NEO_PROXY_API_KEY     — Neo proxy API key
 providers:
   - id: mimer
     name: Mimer
@@ -5,9 +15,13 @@ providers:
     api_keys:
       mimer: ${MIMER_API_KEY}
     models:
+      # ── Mimer (Qwen4 via TabbyAPI) ─────────────────────────────────
+      # 8-slot Qwen4-35B-A3B Q6_K GGUF on Mimer (rolled out 2026-12-08, config
+      # b801933b). The old Qwen3.8 ID is a compat alias that still resolves to
+      # Qwen4; per-slot context cap is 491,520 under a shared KV budget.
       - id: Qwen4-35B-A3B-Q6_K.gguf
-        name: Qwen4 35B A3B (Mimer)
-        description: Qwen4 35B A3B Q6 served by Mimer
+        name: Qwen4 35B A3B Q6 (Mimer)
+        description: Qwen4 35B A3B Q6_K GGUF on Mimer via TabbyAPI
         context: 491520
         abilities:
           temperature:
@@ -20,17 +34,20 @@ providers:
             supported: true
           reasoning_effort:
             supported: false
-
   - id: gimle-qwen
     name: Gimle Qwen
     base_url: http://127.0.0.1:18789/v1
     api_keys:
       gimle-qwen: ${GIMLE_QWEN_API_KEY}
     models:
-      - id: qwen3.5-9b-4bit
-        name: Qwen3.5-9B (Gimle)
-        description: Qwen3.5-9B 4-bit MLX on Gimle via SSH tunnel
-        context: 139264
+      # ── Gimle Qwen (Qwen4 via Splash, loopback SSH tunnel) ────────
+      # Splash 1.7.6 serves Qwen4 35B-A3B 4-bit MLX + DFlash2 draft (text only,
+      # 262,144 context, 4,096 max output). `default_model` and `qwen3.5-9b-4bit`
+      # remain accepted compatibility IDs that serve Qwen4.
+      - id: qwen4-35b-a3b
+        name: Qwen4 35B A3B (Gimle)
+        description: Qwen4 35B A3B 4-bit MLX + DFlash2 served by Gimle via SSH tunnel
+        context: 262144
         abilities:
           temperature:
             supported: true
@@ -42,99 +59,62 @@ providers:
             supported: true
           reasoning_effort:
             supported: false
+  # ── Neo LLM proxy (Tailscale) ──────────────────────────────────────
+  # GPT (OpenAI), Claude (Anthropic), Grok (xAI), DeepSeek and Qwen4 chat models.
+  # Text-only chat/completion models. Image/video generation IDs deliberately excluded.
+  # Synced to the live proxy catalog 2026-12-08: 11 retired entries removed
+  # (gpt-6-astra, gpt-6-sol, gpt-6.1-sol, gpt-5.6-terra, gpt-5.6-sol, gpt-5.6-luna,
+  # gpt-5.5, claude-opus-5, claude-sonnet-5, claude-fable-5-1, grok-4.3 — all
+  # confirmed model_not_found on the proxy) and context values corrected to the
+  # maintained Pi catalogue. If the proxy's catalog changes, add/remove entries
+  # here — this list does not update automatically.
   - id: neo-proxy
-    name: Neo CLI Proxy
-    base_url: ${NEO_PROXY_URL}/v1
+    name: Neo Proxy
+    base_url: ${NEO_PROXY_URL}
     api_keys:
       neo-proxy: ${NEO_PROXY_API_KEY}
     models:
-      # ── OpenAI (reasoning) ─────────────────────────────────────
-      - id: gpt-6-astra
-        name: GPT-6 Astra
-        description: OpenAI flagship reasoning model via Neo
-        context: 400000
+      # ── OpenAI (GPT) ───────────────────────────────────────────────
+      - id: gpt-6.2-astra
+        name: GPT-6.2 Astra
+        context: 1050000
         abilities:
-          temperature: { supported: false }
+          temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: true }
-      - id: gpt-6-sol
-        name: GPT-6 Sol
-        context: 400000
+      - id: gpt-6.2-sol
+        name: GPT-6.2 Sol
+        context: 1050000
         abilities:
-          temperature: { supported: false }
+          temperature: { supported: true }
+          vision: { supported: true }
+          system_message: { supported: true }
+          tools: { supported: true }
+          reasoning_effort: { supported: true }
+      - id: gpt-6.1-terra
+        name: GPT-6.1 Terra
+        context: 1050000
+        abilities:
+          temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: true }
       - id: gpt-6-luna
         name: GPT-6 Luna
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      - id: gpt-6.1-sol
-        name: GPT-6.1 Sol
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      - id: gpt-5.6-terra
-        name: GPT-5.6 Terra
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      - id: gpt-5.6-sol
-        name: GPT-5.6 Sol
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      - id: gpt-5.6-luna
-        name: GPT-5.6 Luna
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      - id: gpt-5.5
-        name: GPT-5.5
-        context: 400000
-        abilities:
-          temperature: { supported: false }
-          vision: { supported: true }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: true }
-      # ── Anthropic (Claude) ─────────────────────────────────────
-      - id: claude-opus-5-5
-        name: Claude Opus 5.5
-        context: 200000
+        context: 872000
         abilities:
           temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
-          reasoning_effort: { supported: false }
-      - id: claude-opus-5
-        name: Claude Opus 5
-        context: 200000
+          reasoning_effort: { supported: true }
+      # ── Anthropic (Claude) ─────────────────────────────────────────
+      - id: claude-opus-5-5
+        name: Claude Opus 5.5
+        context: 1000000
         abilities:
           temperature: { supported: true }
           vision: { supported: true }
@@ -143,35 +123,35 @@ providers:
           reasoning_effort: { supported: false }
       - id: claude-sonnet-5-5
         name: Claude Sonnet 5.5
-        context: 200000
+        context: 1000000
         abilities:
           temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: false }
-      - id: claude-sonnet-5
-        name: Claude Sonnet 5
-        context: 200000
+      - id: claude-fable-5-2
+        name: Claude Fable 5.2
+        context: 1000000
         abilities:
           temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: false }
-      - id: claude-fable-5-1
-        name: Claude Fable 5.1
-        context: 200000
+      - id: claude-haiku-5-5
+        name: Claude Haiku 5.5
+        context: 1000000
         abilities:
           temperature: { supported: true }
           vision: { supported: true }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: false }
-      # ── xAI (Grok) ─────────────────────────────────────────────
+      # ── xAI (Grok) ─────────────────────────────────────────────────
       - id: grok-4.7
         name: Grok 4.7
-        context: 200000
+        context: 500000
         abilities:
           temperature: { supported: true }
           vision: { supported: false }
@@ -180,7 +160,7 @@ providers:
           reasoning_effort: { supported: false }
       - id: grok-4.6
         name: Grok 4.6
-        context: 200000
+        context: 500000
         abilities:
           temperature: { supported: true }
           vision: { supported: false }
@@ -189,26 +169,28 @@ providers:
           reasoning_effort: { supported: false }
       - id: grok-4.5
         name: Grok 4.5
-        context: 200000
+        context: 500000
         abilities:
           temperature: { supported: true }
           vision: { supported: false }
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: false }
-      - id: grok-4.3
-        name: Grok 4.3
-        context: 200000
-        abilities:
-          temperature: { supported: true }
-          vision: { supported: false }
-          system_message: { supported: true }
-          tools: { supported: true }
-          reasoning_effort: { supported: false }
-      # ── DeepSeek ───────────────────────────────────────────────
+      # ── DeepSeek ───────────────────────────────────────────────────
       - id: deepseek-flash
         name: DeepSeek Flash
-        context: 128000
+        context: 1000000
+        abilities:
+          temperature: { supported: true }
+          vision: { supported: false }
+          system_message: { supported: true }
+          tools: { supported: true }
+          reasoning_effort: { supported: false }
+      # ── Qwen (via proxy → Mimer Qwen4 backend) ─────────────────────
+      # Vision unverified via the proxy; use the direct mimer provider for vision.
+      - id: Qwen4-35B-A3B-Q6_K.gguf
+        name: Qwen4 35B A3B Q6 (Proxy)
+        context: 491520
         abilities:
           temperature: { supported: true }
           vision: { supported: false }
