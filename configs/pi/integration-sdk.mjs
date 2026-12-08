@@ -49,7 +49,7 @@ try {
   const errors = [];
   await session.bindExtensions({ mode: 'print', onError: error => errors.push(error) });
   await session.prompt('Return a short local transport response.');
-  assert.ok(calls.includes('gpt-6.1-sol'), 'Main agent must reach its configured endpoint');
+  assert.ok(calls.includes('gpt-6.2-sol'), 'Main agent must reach its configured endpoint');
   // Continuous review is background work now; primary settlement does not await it.
   const advisorDeadline = Date.now() + 5000;
   while (!calls.includes('claude-haiku-5-5') && Date.now() < advisorDeadline) {

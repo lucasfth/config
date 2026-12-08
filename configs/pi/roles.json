@@ -1,5 +1,5 @@
 {
-  "default": { "provider": "neo-proxy", "modelId": "gpt-6.1-sol", "thinkingLevel": "high" },
+  "default": { "provider": "neo-proxy", "modelId": "gpt-6.2-sol", "thinkingLevel": "high" },
   "plan": { "provider": "neo-proxy", "modelId": "claude-opus-5-5", "thinkingLevel": "high" },
   "task": { "provider": "neo-proxy", "modelId": "gpt-6-luna", "thinkingLevel": "medium" },
   "vision": { "provider": "neo-proxy", "modelId": "gpt-6-luna", "thinkingLevel": "low" },

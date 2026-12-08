@@ -87,10 +87,10 @@ try {
     child.stdin.write(JSON.stringify({ id, type, ...fields }) + '\n');
   });
   const initial = await send('get_state');
-  assert.equal(initial.data.model.id, 'gpt-6.1-sol');
+  assert.equal(initial.data.model.id, 'gpt-6.2-sol');
   await send('prompt', { message: '/switch neo-proxy/gpt-6-luna:low' });
   assert.equal((await send('get_state')).data.model.id, 'gpt-6-luna');
-  assert.equal(JSON.parse(await readFile(path.join(root,'settings.json'),'utf8')).defaultModel, 'gpt-6.1-sol');
+  assert.equal(JSON.parse(await readFile(path.join(root,'settings.json'),'utf8')).defaultModel, 'gpt-6.2-sol');
   await send('prompt', { message: '/models role vision neo-proxy/claude-haiku-5-5:minimal' });
   assert.equal(JSON.parse(await readFile(path.join(root,'roles.json'),'utf8')).vision.modelId, 'claude-haiku-5-5');
   await send('prompt', { message: '/models default neo-proxy/claude-opus-5-5:high' });
