@@ -19,8 +19,8 @@
   programs.resolveStudio = lib.mkIf (config.networking.hostName == "lucas-macbook-pro") {
     enable = true;
     installer = {
-      name = "DaVinci-Resolve-Studio-21.1.1.pkg";
-      hash = "sha256-WK7esoMidMzUCb8ceFHwkoUbhLDjFrDHGPymJnpSkt4=";
+      name = "DaVinci-Resolve-Studio-21.2.1.pkg";
+      hash = "sha256-bXIGtx7O5H2XV2fdBn5OLw86+2AgY+tBeIR4L5BbpQQ=";
     };
   };
 
