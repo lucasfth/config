@@ -67,5 +67,5 @@ in {
       "yaak"
       "TheBoredTeam/boring-notch/boring-notch" # notch widget; unsigned, tap strips quarantine
     ]
-    ++ lib.optionals (hostname == "lucas-macbook-pro") ["driceroland/tap/search"];
+    ++ lib.optionals (hostname == "lucas-macbook-pro") ["driceroland/tap/search" "openlogi"];
 }
