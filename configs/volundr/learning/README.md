@@ -103,7 +103,7 @@ Checkpoints assume append-oriented histories; old edits, branches and deletions
 are not retroactively reconciled.
 
 The nightly line carries counts, patch totals and only the five worst tools
-(at least 20 calls); the full rate table is in `harness-failures/last-report.json`
+(at least 20 calls, retired `work_*`/`conduit_*` tools excluded); the full rate table is in `harness-failures/last-report.json`
 in private state.
 
 ## Receipts and safety

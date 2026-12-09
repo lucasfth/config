@@ -203,6 +203,11 @@ class MinerTests(unittest.TestCase):
         self.assertLessEqual(len(line['worst']), 5)
         self.assertLess(len(json.dumps(line)), 2000)
         self.assertEqual(json.loads((self.root / 'state' / 'harness-failures' / 'last-report.json').read_text())['rates'], full['rates'])
+        legacy = {'harness': 'loki', 'tool': 'work_read', 'model': 'm', 'trend': '↑',
+                  'current': {'calls': 50, 'failed': 40, 'pct': 80.0}, 'prior': {'calls': 0, 'failed': 0, 'pct': None}}
+        native = dict(legacy, tool='message_agent', current={'calls': 50, 'failed': 5, 'pct': 10.0})
+        tools = [w['tool'] for w in miner.compact(dict(full, rates=[legacy, native]))['worst']]
+        self.assertEqual(tools, ['message_agent'])
         self.assertEqual(miner.compact({'state': 'skipped-unsafe-state'}), {'state': 'skipped-unsafe-state'})
 
     def test_history_source_inside_state_is_rejected_without_writing(self):
