@@ -388,4 +388,21 @@ def run(config, *, today=None):
             summary['sources'][harness] = 'complete'
             summary['rates'].extend(rates)
             summary['patch'][harness] = patch
+        full = encoded(summary) + '\n'
+        report = safe(root, 'last-report.json')
+        if not report.exists() or report.read_text() != full:
+            save(report, full)
     return summary
+
+
+def compact(summary, top=5, floor=20):
+    """One-line nightly view; the full rate table stays in private state."""
+    if 'rates' not in summary:
+        return summary
+    rows = [r for r in summary['rates'] if r['current']['calls'] >= floor and r['current']['failed']]
+    rows.sort(key=lambda r: (-r['current']['pct'], -r['current']['calls']))
+    worst = [{'harness': r['harness'], 'tool': r['tool'], 'model': r['model'],
+              'failed': r['current']['failed'], 'calls': r['current']['calls'],
+              'pct': r['current']['pct'], 'trend': r['trend']} for r in rows[:top]]
+    return {'sources': summary['sources'], 'new_cases': summary['new_cases'],
+            'patch': summary['patch'], 'worst': worst, 'rate_rows': len(summary['rates'])}

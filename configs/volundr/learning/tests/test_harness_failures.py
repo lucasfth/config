@@ -73,7 +73,7 @@ class MinerTests(unittest.TestCase):
         return miner.run(self.config, today=DAY)
 
     def files(self):
-        return {p.name: p.read_bytes() for p in (self.root / 'state' / 'harness-failures').glob('*.json')}
+        return {p.name: p.read_bytes() for p in (self.root / 'state' / 'harness-failures').glob('*.json') if p.name != 'last-report.json'}
 
     def test_patch_candidates_redact_and_rerun_byte_identically(self):
         for self.harness, tool, message in [('loki', 'patch', 'could not find old_string'),
@@ -192,6 +192,18 @@ class MinerTests(unittest.TestCase):
                 self.assertEqual(self.mine(), {'state': 'skipped-unsafe-state'})
                 connect.assert_not_called()
                 self.assertFalse(state.exists())
+
+    def test_nightly_line_is_compact_and_full_report_stays_private(self):
+        self.harness = 'hugi'
+        self.call('edit', '[E_MULTI_MATCH] Multiple matches')
+        full = self.mine()
+        line = miner.compact(full, floor=1)
+        self.assertNotIn('rates', line)
+        self.assertEqual(line['rate_rows'], len(full['rates']))
+        self.assertLessEqual(len(line['worst']), 5)
+        self.assertLess(len(json.dumps(line)), 2000)
+        self.assertEqual(json.loads((self.root / 'state' / 'harness-failures' / 'last-report.json').read_text())['rates'], full['rates'])
+        self.assertEqual(miner.compact({'state': 'skipped-unsafe-state'}), {'state': 'skipped-unsafe-state'})
 
     def test_history_source_inside_state_is_rejected_without_writing(self):
         self.config['state'] = str(self.root)
