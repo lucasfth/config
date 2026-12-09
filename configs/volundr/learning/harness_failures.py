@@ -395,11 +395,15 @@ def run(config, *, today=None):
     return summary
 
 
+RETIRED_PREFIXES = ('work_', 'conduit_')  # replaced by native message_agent; stays in the full report
+
+
 def compact(summary, top=5, floor=20):
     """One-line nightly view; the full rate table stays in private state."""
     if 'rates' not in summary:
         return summary
-    rows = [r for r in summary['rates'] if r['current']['calls'] >= floor and r['current']['failed']]
+    rows = [r for r in summary['rates'] if r['current']['calls'] >= floor and r['current']['failed']
+            and not r['tool'].startswith(RETIRED_PREFIXES)]
     rows.sort(key=lambda r: (-r['current']['pct'], -r['current']['calls']))
     worst = [{'harness': r['harness'], 'tool': r['tool'], 'model': r['model'],
               'failed': r['current']['failed'], 'calls': r['current']['calls'],
