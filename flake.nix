@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # MacBook Desktop: first upstream commit with the redesigned global sidebar.
-    hermes-agent.url = "github:NousResearch/hermes-agent/61c7946f945c456df1c456b3b8ce7540e24b39c6";
+    # Hermes v1.0.0 (peeled release tag).
+    hermes-agent.url = "github:NousResearch/hermes-agent/2e0157dd930767521e3f9ed1a7f61a7b59a0576d";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -39,7 +39,7 @@
               fetchPnpmDeps = attrs:
                 pkgs.fetchPnpmDeps (attrs
                   // {
-                    hash = "sha256-Pzo1r07T0vs+DFdXv80GzTYv1XYW8AjPPzjGYM1F4tY=";
+                    hash = "sha256-1vjeGjq9WRgVFvdCnkXhMfb5apuwP9tTDPlswMxtF+w=";
                   });
             });
       };
