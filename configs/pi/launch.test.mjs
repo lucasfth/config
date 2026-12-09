@@ -306,6 +306,7 @@ test('native preparation ignores malformed legacy files and preserves private ca
     assert.deepEqual(slow, { provider: 'neo-proxy', modelId: 'Qwen4-35B-A3B-Q6_K.gguf', thinkingLevel: 'minimal' });
     for (const provider of ['neo-proxy', 'mimer']) {
       assert.equal(providers[provider].models.filter(m => m.id === 'Qwen4-35B-A3B-Q6_K.gguf').length, 1);
+      assert.deepEqual(providers[provider].models.find(m => m.id === slow.modelId).input, ['text']);
       assert.ok(!providers[provider].models.some(m => m.id === 'Qwen3.8-27B-UD-Q6_K_L.gguf'));
     }
     assert.deepEqual(providers['neo-proxy'].models.find(m => m.id === extra.id), extra);

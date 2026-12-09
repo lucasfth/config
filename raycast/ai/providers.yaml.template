@@ -15,19 +15,18 @@ providers:
     api_keys:
       mimer: ${MIMER_API_KEY}
     models:
-      # ── Mimer (Qwen4 via TabbyAPI) ─────────────────────────────────
-      # 8-slot Qwen4-35B-A3B Q6_K GGUF on Mimer (rolled out 2026-12-08, config
-      # b801933b). The old Qwen3.8 ID is a compat alias that still resolves to
-      # Qwen4; per-slot context cap is 491,520 under a shared KV budget.
+      # ── Mimer (Qwen4 via Basalt) ───────────────────────────────────
+      # Basalt serves NVFP4 with eight slots and a 491,520-token request cap.
+      # The GGUF and Qwen3.8 model IDs are retained for compatibility.
       - id: Qwen4-35B-A3B-Q6_K.gguf
-        name: Qwen4 35B A3B Q6 (Mimer)
-        description: Qwen4 35B A3B Q6_K GGUF on Mimer via TabbyAPI
+        name: Qwen4 35B A3B (Mimer)
+        description: Qwen4 35B A3B NVFP4 on Mimer via Basalt
         context: 491520
         abilities:
           temperature:
             supported: true
           vision:
-            supported: true
+            supported: false
           system_message:
             supported: true
           tools:
@@ -187,9 +186,9 @@ providers:
           tools: { supported: true }
           reasoning_effort: { supported: false }
       # ── Qwen (via proxy → Mimer Qwen4 backend) ─────────────────────
-      # Vision unverified via the proxy; use the direct mimer provider for vision.
+      # Both routes share Mimer's text-only Basalt backend.
       - id: Qwen4-35B-A3B-Q6_K.gguf
-        name: Qwen4 35B A3B Q6 (Proxy)
+        name: Qwen4 35B A3B (Proxy)
         context: 491520
         abilities:
           temperature: { supported: true }
