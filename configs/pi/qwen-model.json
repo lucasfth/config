@@ -1,8 +1,8 @@
 {
   "id": "Qwen4-35B-A3B-Q6_K.gguf",
-  "name": "Mimer Qwen4 35B A3B (Q6)",
+  "name": "Mimer Qwen4 35B A3B (Basalt)",
   "reasoning": true,
-  "input": ["text", "image"],
+  "input": ["text"],
   "contextWindow": 491520,
   "maxTokens": 16384,
   "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
