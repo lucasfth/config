@@ -38,6 +38,10 @@ python3 tests/obel-mono.py
 
 The optional shaping check uses installed `hb-shape` and fake AWS/Slack tokens only. Without `--font`, it checks source settings. Existing Ghostty windows may require Reload Configuration; editor/terminal render checks remain separate from settings validation.
 
+### Hermes Desktop
+
+The MacBook's Nix package applies [`obel-mono.patch`](hermes-desktop/obel-mono.patch) to the renderer. It defaults Markdown, code previews and the sidebar terminal to Obel Mono with JetBrainsMono Nerd Font Mono fallback. Explicit Chat Font and Terminal Font settings still take precedence for those surfaces. Hermes Desktop does not enable `ss01`.
+
 ### LazyGit
 
 LazyGit's native macOS directory is separate from `~/.config` unless `XDG_CONFIG_HOME` is set. Deploying only to `~/.config/lazygit` leaves the macOS app using its own config rather than the managed settings. The managed config disables the subprocess-return prompt and sets `git.overrideGpg: true` to avoid suspending for commits, as suggested in [upstream issue #4956](https://github.com/jesseduffield/lazygit/issues/4956). Git's signing configuration is unchanged, but successful signing and commit-to-UI behavior with this workaround have not been verified locally. It does not repair terminal resume for external editors or shell commands.

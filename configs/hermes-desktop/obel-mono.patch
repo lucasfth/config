@@ -1,0 +1,61 @@
+--- a/apps/desktop/src/styles.css
++++ b/apps/desktop/src/styles.css
+@@ -8,6 +8,16 @@
+ /* The redesign's `ds-` utilities (role tokens; no values of their own). */
+ @import './app/redesign/tokens/tailwind.css';
+ 
++:root {
++  --config-developer-fonts: var(--dt-font-chosen, 'Obel Mono'), 'JetBrainsMono Nerd Font Mono';
++}
++
++/* Rendered Markdown only; leave navigation, headings in app chrome and icon fonts alone. */
++.aui-md,
++[data-preview-markdown] {
++  font-family: var(--config-developer-fonts), var(--portal-font-body, var(--dt-font-sans));
++}
++
+ /* Titlebar clusters: 24×24 hit targets, 13.9px glyphs. codicon.css is
+    unlayered (`font: 16px/1`); Tailwind utilities in @layer lose that fight. */
+ .titlebar-icon-button .codicon[class*='codicon-'] {
+@@ -487,7 +497,7 @@
+        extra Linux mono fallbacks preserve Latin Extended glyphs (#61392:
+        Vietnamese and other non-Latin diacritics) as monospace when a theme
+        display font does not cover them. */
+-    --dt-font-mono:
++    --dt-font-mono: var(--config-developer-fonts),
+       'JetBrains Mono', 'Cascadia Code', 'Cascadia Mono', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono',
+       'Noto Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace, 'Apple Color Emoji', 'Segoe UI Emoji',
+       'Segoe UI Symbol', 'Noto Color Emoji', emoji;
+--- a/apps/desktop/src/themes/context.tsx
++++ b/apps/desktop/src/themes/context.tsx
+@@ -433,7 +433,7 @@
+     // than leaving eight emerald spots fighting the theme.
+     '--ui-success': harmonize('#10b981', midground, 0.25),
+     '--dt-font-sans': resolveChatFontFamily(chatFontFamily, typo.fontSans),
+-    '--dt-font-mono': typo.fontMono,
++    '--dt-font-mono': `var(--config-developer-fonts), ${typo.fontMono}`,
+     '--noise-opacity-mul': isDark ? 'calc(0.04 / 0.21)' : 'calc(0.34 / 0.21)'
+   }
+ 
+--- a/apps/desktop/src/app/right-sidebar/terminal/terminal-font.ts
++++ b/apps/desktop/src/app/right-sidebar/terminal/terminal-font.ts
+@@ -4,7 +4,8 @@
+ 
+ export const BASE_TERMINAL_FONT_SIZE = 11
+ 
+-export const DEFAULT_TERMINAL_FONT_FAMILY = "'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace"
++export const DEFAULT_TERMINAL_FONT_FAMILY =
++  "'Obel Mono', 'JetBrainsMono Nerd Font Mono', 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace"
+ 
+ /**
+  * Resolve the emulator font size for the active Webapp UI scale. Because
+--- a/apps/desktop/src/i18n/en.ts
++++ b/apps/desktop/src/i18n/en.ts
+@@ -1040,6 +1040,6 @@
+       terminalFontTitle: 'Terminal Font',
+       terminalFontDesc:
+-        'Choose an installed font for Desktop terminals. Nerd Fonts render Powerlevel10k and shell icons; leave blank to use bundled JetBrains Mono.',
++        'Choose an installed font for Desktop terminals. Leave blank for Obel Mono with Nerd Font icon fallback.',
+       terminalFontPlaceholder: 'MesloLGS NF or a CSS font stack',
+       terminalFontPreview: 'Glyph preview',
+       terminalFontReset: 'Use default',

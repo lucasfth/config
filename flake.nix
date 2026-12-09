@@ -41,6 +41,17 @@
                   // {
                     hash = "sha256-1vjeGjq9WRgVFvdCnkXhMfb5apuwP9tTDPlswMxtF+w=";
                   });
+            }
+            // lib.optionalAttrs (toString path == "${hermes-agent}/nix/desktop.nix") {
+              hermesNpmLib =
+                args.hermesNpmLib
+                // {
+                  buildPnpmPackage = attrs:
+                    args.hermesNpmLib.buildPnpmPackage (attrs
+                      // {
+                        patches = (attrs.patches or []) ++ [./configs/hermes-desktop/obel-mono.patch];
+                      });
+                };
             });
       };
 

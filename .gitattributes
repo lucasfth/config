@@ -1,3 +1,4 @@
 # Unified diffs contain intentional single-space blank context lines.
 configs/herdr/client.patch -whitespace
 configs/cli-proxy-capture/integration.patch -whitespace
+configs/hermes-desktop/obel-mono.patch -whitespace
