@@ -43,7 +43,7 @@ def run(config_path):
                        'status':'failed','error_type':type(error).__name__}
         if config.get('harness_failures') is not None:
             try:
-                summary['harness_failures'] = harness_failures.run(config)
+                summary['harness_failures'] = harness_failures.compact(harness_failures.run(config))
             except Exception:
                 # Best effort and isolated from extraction and its exit codes.
                 summary['harness_failures'] = {'state': 'skipped-miner-error'}

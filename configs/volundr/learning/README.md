@@ -102,6 +102,10 @@ Wording-based completion/correction detection can miss or misclassify events.
 Checkpoints assume append-oriented histories; old edits, branches and deletions
 are not retroactively reconciled.
 
+The nightly line carries counts, patch totals and only the five worst tools
+(at least 20 calls); the full rate table is in `harness-failures/last-report.json`
+in private state.
+
 ## Receipts and safety
 
 A successful cycle rechecks exact source hashes, evidence quotes and target skill
