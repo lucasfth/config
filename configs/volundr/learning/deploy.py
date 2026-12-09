@@ -26,6 +26,14 @@ def deploy(staged, revision, root):
     selected = [p for p in (source/'pi').rglob('*') if p.is_file()]
     selected += [p for p in (source/'volundr/learning').rglob('*') if p.is_file()]
     selected += [source/'volundr/aar_learning.py']
+    # Hashes this deployer itself wrote earlier; the checkout copy of those is not a foreign edit.
+    written = {}
+    for receipt_path in (home/'volundr-nightly/deployments').glob('*/receipt.json'):
+        try:
+            for item in json.loads(receipt_path.read_text())['files']:
+                written.setdefault(item['target'], set()).add(item['after'])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
     mappings = []
     for path in selected:
         relative = path.relative_to(staged)
@@ -35,7 +43,9 @@ def deploy(staged, revision, root):
         if target.exists():
             if target.is_symlink():
                 raise ValueError('Selected source is a symlink: '+str(relative))
-            if tracked:
+            if hashlib.sha256(target.read_bytes()).hexdigest() in written.get(str(target), ()):
+                pass
+            elif tracked:
                 old = subprocess.check_output(['git','-C',str(config),'show','HEAD:'+str(relative)])
                 if target.read_bytes() not in (old, path.read_bytes()):
                     raise ValueError('Selected source has pending edits: '+str(relative))
