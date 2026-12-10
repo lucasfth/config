@@ -18,6 +18,9 @@
       jankyborders
       sioyek
     ]
+    ++ lib.optionals (stdenv.hostPlatform.isDarwin && stdenv.hostPlatform.isAarch64 && builtins.elem hostname ["lucas-macbook-pro" "gimle"]) [
+      (callPackage ../../../configs/open-design/package.nix {})
+    ]
     ++ lib.optionals (stdenv.hostPlatform.isDarwin && stdenv.hostPlatform.isAarch64 && hostname == "lucas-macbook-pro") [
       # Desktop package only: do not import upstream's gateway/service module.
       # Upstream ships only bin/hermes-desktop on Darwin, which runs a bare Electron

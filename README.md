@@ -558,6 +558,13 @@ Themes are copied to `~/Library/Application Support/Syntax Highlight/Themes/`;
 renderer settings are merged into `~/Library/Preferences/org.sbarex.SourceCodeSyntaxHighlight.plist`,
 not the GUI's sandbox preferences. Reopen the app after applying.
 
+### Open Design
+
+Open Design is pinned to the signed upstream Apple Silicon release in
+[`configs/open-design/package.nix`](configs/open-design/package.nix) and included
+in Home Manager on the MacBook and Gimle. See the [Open Design runbook](configs/open-design/README.md)
+for CLIProxyAPI setup, sync and migration from the standalone app.
+
 ### Superbacked 2
 
 Superbacked [**2.2.0**](https://github.com/superbacked/superbacked/releases/tag/v2.2.0)
