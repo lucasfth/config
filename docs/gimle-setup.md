@@ -294,7 +294,12 @@ verified-SSH transfer into `0600` encrypted-volume storage, a new repository-onl
 GitHub deploy key, and the daily 01:07 Copenhagen backup after acceptance. The
 recovery passphrase was not copied; retained phone and MacBook copies remain.
 Native Salt 0.4.0 is declared in Gimle's Homebrew source. Its identity/signing/trust
-store and plaintext change-detection cache are confined to the encrypted volume.
+store and plaintext change-detection cache are confined to Gimle's private
+`~/loki-data` directory on the pinned APFS Data volume. The publisher checks the
+volume UUID, its APFS encryption flag, and the device of the private backup paths.
+It does not require `~/loki-data` to be a mount point or FileVault to be on.
+With FileVault off, this does not provide login-bound protection against access
+to the intact Mac. The off-host backup remains Salt-encrypted.
 
 The first native run restored and hash-compared **5,165 files**, then published
 ciphertext commit `6e6a95ca47356aa9284774eedbf3f646829123c9`. Receipt timestamp:

@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
+import shlex
 import shutil
 import socket
 import sqlite3
@@ -16,6 +18,8 @@ from datetime import datetime, timezone
 
 HOME = Path.home()
 ROOT = HOME / 'loki-data'
+DATA_MOUNT = Path('/System/Volumes/Data')
+DATA_VOLUME_UUID = '8FE4FEFB-439B-46CE-BFD1-FC3094C0B4F4'
 SOURCE = ROOT / 'loki-memory'
 REPO = ROOT / 'loki-muninn-backup'
 TEMPORAL_LEDGER = ROOT / 'live/hermes/mcp-vault-server/temporal.db'
@@ -138,20 +142,55 @@ def validate_ciphertext_paths(paths):
         raise RuntimeError('Unexpected plaintext path in ciphertext checkout')
 
 
-def preflight():
+def require_private(path, device, kind, mode):
+    info = path.lstat()
+    if (not kind(info.st_mode) or info.st_dev != device or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != mode):
+        raise RuntimeError(f'Unexpected ownership, mode, type or device: {path.name}')
+
+
+def data_device():
+    probe = subprocess.run(['/usr/sbin/diskutil', 'info', '-plist', str(DATA_MOUNT)],
+                           capture_output=True, check=True, timeout=15)
+    volume = plistlib.loads(probe.stdout)
+    if (volume.get('MountPoint') != str(DATA_MOUNT) or volume.get('VolumeUUID') != DATA_VOLUME_UUID
+            or volume.get('EncryptionThisVolumeProper') is not True or DATA_MOUNT.is_symlink()):
+        raise RuntimeError('Expected encrypted Gimle Data volume is not ready')
+    device = DATA_MOUNT.stat().st_dev
+    require_private(ROOT, device, stat.S_ISDIR, 0o700)
+    return device
+
+
+def local_preflight():
     if socket.gethostname() != 'gimle' or HOME != Path('/Users/gimle') or os.getuid() != 501:
         raise RuntimeError('This publisher is restricted to Gimle')
-    if not os.path.ismount(ROOT) or not (SOURCE / '.git').exists():
-        raise RuntimeError('Encrypted vault mount is not ready')
-    if (HOME / 'Library/Caches/salt').resolve() != ROOT / 'backup/cache':
-        raise RuntimeError('Salt plaintext cache must stay inside encrypted volume')
-    if (HOME / 'Library/Application Support/salt').resolve() != ROOT / 'backup/salt':
-        raise RuntimeError('Salt identity and signing store must stay inside encrypted volume')
-    for key in [SSH_KEY, *list((HOME / 'Library/Application Support/salt/keys').glob('*.json'))]:
-        if not key.is_file() or stat.S_IMODE(key.stat().st_mode) != 0o600:
-            raise RuntimeError('Backup key missing or not private')
-    if not list((HOME / 'Library/Application Support/salt/keys').glob('*.json')):
-        raise RuntimeError('Salt identity missing')
+    device = data_device()
+    backup = ROOT / 'backup'
+    cache, state = backup / 'cache', backup / 'salt'
+    for path in (backup, SCRATCH, cache, state, SOURCE, REPO):
+        require_private(path, device, stat.S_ISDIR, 0o700)
+    for link, target in (('Library/Caches/salt', cache), ('Library/Application Support/salt', state)):
+        if (HOME / link).resolve(strict=True) != target:
+            raise RuntimeError('Salt state and cache must stay inside Gimle Data')
+    for name in ('keys', 'trusted', 'signing'):
+        directory = state / name
+        require_private(directory, device, stat.S_ISDIR, 0o700)
+        files = list(directory.iterdir())
+        if not files:
+            raise RuntimeError(f'Salt store is empty: {name}')
+        for path in files:
+            require_private(path, device, stat.S_ISREG, 0o600)
+    for path in (SSH_KEY, KNOWN_HOSTS):
+        require_private(path, device, stat.S_ISREG, 0o600)
+    for path in (LOG, RECEIPT):
+        if path.exists() or path.is_symlink():
+            require_private(path, device, stat.S_ISREG, 0o600)
+    if not (SOURCE / '.git').is_dir():
+        raise RuntimeError('Readable vault checkout is missing')
+    return device
+
+
+def preflight():
     if not KNOWN_HOSTS.is_file() or not REPO.is_dir() or not VOLUNDR.is_dir():
         raise RuntimeError('Backup repository or dependencies missing')
     if run('git', '-C', REPO, 'remote', 'get-url', 'origin') != 'git@github.com:lucasfth/muninn.git':
@@ -164,19 +203,23 @@ def preflight():
     if run('git', '-C', REPO, 'rev-parse', 'HEAD') != run('git', '-C', REPO, 'rev-parse', 'origin/main'):
         raise RuntimeError('Encrypted branch differs from remote; no automatic reconciliation')
     validate_ciphertext_paths(run('git', '-C', REPO, 'ls-tree', '-r', '--name-only', 'HEAD').splitlines())
+    run('salt', 'verify', REPO)
 
 
 def main():
     os.umask(0o077)
-    os.environ.update(PATH=BACKUP_PATH, SALT_KEYSTORE='file', GIT_TERMINAL_PROMPT='0')
-    import shlex
+    device = local_preflight()
+    os.environ.clear()
+    os.environ.update(HOME=str(HOME), PATH=BACKUP_PATH, TZ='Europe/Copenhagen', TMPDIR=str(SCRATCH),
+                      SALT_KEYSTORE='file', GIT_TERMINAL_PROMPT='0')
     os.environ['GIT_SSH_COMMAND'] = shlex.join(['/usr/bin/ssh', '-i', str(SSH_KEY), '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={KNOWN_HOSTS}'])
-    # Do not accidentally create an unencrypted fallback before mount readiness.
-    if not os.path.ismount(ROOT):
-        raise RuntimeError('Encrypted backup volume not mounted')
-    SCRATCH.mkdir(parents=True, exist_ok=True, mode=0o700)
-    LOG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with (SCRATCH / 'muninn-salt.lock').open('w') as lock:
+    lock_path = SCRATCH / 'muninn-salt.lock'
+    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(lock_path, flags, 0o600), 'w') as lock:
+        info = os.fstat(lock.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_dev != device or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise RuntimeError('Unsafe backup lock')
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         preflight()
         with tempfile.TemporaryDirectory(prefix='muninn-snapshot-', dir=SCRATCH) as temp:
@@ -223,7 +266,7 @@ def main():
             if local != run('git', '-C', REPO, 'rev-parse', 'origin/main'):
                 raise RuntimeError('Fetched remote revision differs')
             receipt = {'host': 'gimle', 'commit': local, 'files': len(expected), 'restore_verified': True, 'remote_verified': True, 'history_pruned': False, 'volundr': volundr, 'source': str(SOURCE), 'script_sha256': digest_file(Path(__file__).resolve()), 'timestamp': datetime.now(timezone.utc).isoformat()}
-            pending = RECEIPT.with_suffix('.pending')
+            pending = Path(temp) / 'receipt.json'
             pending.write_text(json.dumps(receipt, indent=2) + '\n')
             os.replace(pending, RECEIPT)
             print(f'Encrypted Muninn backup verified: {len(expected)} files, commit {local[:12]}.')
