@@ -2,6 +2,7 @@
 """Native Muninn backup regression checks; no production data or network."""
 import importlib.util
 from pathlib import Path
+import plistlib
 import sqlite3
 import subprocess
 import tempfile
@@ -12,6 +13,39 @@ SOURCE = Path(__file__).resolve().parents[1] / 'configs/loki/backup_obsidian.py'
 
 
 class BackupTests(unittest.TestCase):
+    def test_require_private_refuses_symlink_and_shared_mode(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'private'
+            path.mkdir(mode=0o700)
+            device = path.stat().st_dev
+            self.b.require_private(path, device, self.b.stat.S_ISDIR, 0o700)
+            link = path.with_name('link')
+            link.symlink_to(path)
+            with self.assertRaisesRegex(RuntimeError, 'ownership, mode, type or device'):
+                self.b.require_private(link, device, self.b.stat.S_ISDIR, 0o700)
+            path.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, 'ownership, mode, type or device'):
+                self.b.require_private(path, device, self.b.stat.S_ISDIR, 0o700)
+
+    def test_filevault_off_data_volume(self):
+        with tempfile.TemporaryDirectory() as d:
+            data = Path(d) / 'Data'
+            data.mkdir()
+            root = Path(d) / 'loki-data'
+            root.mkdir(mode=0o700)
+            volume = {'MountPoint': str(data), 'VolumeUUID': '8FE4FEFB-439B-46CE-BFD1-FC3094C0B4F4',
+                      'EncryptionThisVolumeProper': True, 'FileVault': False}
+            with patch.object(self.b, 'ROOT', root), patch.object(self.b, 'DATA_MOUNT', data), \
+                 patch.object(self.b.subprocess, 'run') as probe:
+                probe.return_value.stdout = plistlib.dumps(volume)
+                self.assertEqual(self.b.data_device(), root.stat().st_dev)
+                for key, value in [('MountPoint', '/wrong'), ('VolumeUUID', 'wrong'),
+                                   ('EncryptionThisVolumeProper', False), ('EncryptionThisVolumeProper', 'true')]:
+                    with self.subTest(key=key, value=value):
+                        probe.return_value.stdout = plistlib.dumps({**volume, key: value})
+                        with self.assertRaisesRegex(RuntimeError, 'Data volume'):
+                            self.b.data_device()
+
     @classmethod
     def setUpClass(cls):
         spec = importlib.util.spec_from_file_location('backup', SOURCE)
