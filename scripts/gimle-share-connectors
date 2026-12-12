@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Distribute an explicitly approved stdio MCP definition to Gimle local chats."""
+
+import argparse
+import copy
+import fcntl
+import io
+import json
+import os
+import re
+import socket
+import tempfile
+from pathlib import Path
+
+
+ROSTER = ('delivery', 'finance', 'ghost', 'interviewer', 'legal-counsel',
+          'pocket-loki', 'researcher', 'review', 'shopper')
+LOCAL = ('cli', 'desktop')
+IDENTIFIER = re.compile(r'[a-z][a-z0-9_-]{0,62}')
+TOOL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,127}')
+
+
+def plan(config, name, entry, *, home=None):
+    fields = {'command', 'args', 'tools'}
+    if home is not None and isinstance(entry, dict) and entry.get('env') == {'HERMES_HOME': str(home)}:
+        fields.add('env')
+    if not IDENTIFIER.fullmatch(name) or not isinstance(entry, dict) or set(entry) != fields:
+        raise ValueError('Expected an explicit stdio entry (command, args, tools); no inherited env or remote transport')
+    command, args, tools = entry['command'], entry['args'], entry['tools']
+    if not isinstance(command, str) or not Path(command).is_absolute() or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        raise ValueError('Expected an absolute local command and an explicit argument list')
+    if (not isinstance(tools, dict) or set(tools) != {'include', 'resources', 'prompts'}
+            or tools['resources'] is not False or tools['prompts'] is not False
+            or not isinstance(tools['include'], list) or not tools['include']
+            or not all(isinstance(t, str) and TOOL.fullmatch(t) for t in tools['include'])):
+        raise ValueError('Explicit tool names are required; resources and prompts must be disabled')
+    if not isinstance(config, dict):
+        raise ValueError('Expected a profile mapping')
+    platforms = config.get('platform_toolsets')
+    if not isinstance(platforms, dict) or not all(isinstance(platforms.get(p), list) for p in LOCAL):
+        raise ValueError('Both cli and desktop must have explicit lists; refusing to replace defaults')
+    if any(not isinstance(items, list) or not all(isinstance(t, str) for t in items) for items in platforms.values()):
+        raise ValueError('Unexpected platform toolset format')
+    if any(name in items for p, items in platforms.items() if p not in LOCAL):
+        raise ValueError('Connector already listed on a non-local surface')
+    current = config.get('mcp_servers', {})
+    if not isinstance(current, dict) or (name in current and current[name] != entry):
+        raise ValueError('Existing connector differs; refusing to overwrite it')
+    patched = copy.deepcopy(config)
+    patched.setdefault('mcp_servers', {}).setdefault(name, copy.deepcopy(entry))
+    for p in LOCAL:
+        if name not in patched['platform_toolsets'][p]:
+            patched['platform_toolsets'][p].append(name)
+    return patched
+
+
+def platforms_to_check(config, platform_enum):
+    return set(config['platform_toolsets']) | {p.value for p in platform_enum}
+
+
+def replace(path, before, after):
+    fd, temp = tempfile.mkstemp(prefix='.connector-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            os.fchmod(f.fileno(), path.stat().st_mode & 0o777)
+            f.write(after)
+        if path.read_bytes() != before:
+            raise ValueError(f'Config changed since planning: {path.name} ({path.parent.name})')
+        os.replace(temp, path)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('registry', type=Path, help='JSON map of approved name → stdio entry')
+    parser.add_argument('connector', help='Exact name in the registry')
+    parser.add_argument('--profile', action='append', choices=ROSTER, help='Limit to these profiles; defaults to all nine')
+    parser.add_argument('--apply', action='store_true', help='Write configs and private backups; otherwise preview only')
+    opts = parser.parse_args()
+    if socket.gethostname().split('.')[0] != 'gimle' or Path.home() != Path('/Users/gimle'):
+        parser.error('Run as gimle on Gimle')
+    from hermes_yaml import YAML, safe_load
+    from gateway.config import Platform
+    from tools.toolsets import _get_platform_tools
+
+    home = (Path.home() / '.hermes').resolve(strict=True)
+    entry = json.loads(opts.registry.read_text())[opts.connector]
+    changes = []
+    with (home / '.share-connectors.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for profile in dict.fromkeys(opts.profile or ROSTER):
+            path = home / 'profiles' / profile / 'config.yaml'
+            if path.resolve(strict=True) != path:
+                raise ValueError(f'Unexpected symlink in config path for {profile}')
+            before = path.read_bytes()
+            config = safe_load(before.decode())
+            patched = plan(config, opts.connector, entry, home=home)
+            # Check the real resolver: absent platform rows can inherit all enabled MCP servers.
+            surfaces = platforms_to_check(config, Platform) - set(LOCAL)
+            for surface in sorted(surfaces):
+                new_tools = _get_platform_tools(patched, surface)
+                if opts.connector in new_tools or _get_platform_tools(config, surface) != new_tools:
+                    raise ValueError(f'{profile}: rollout would change tool access on {surface}; no configs written')
+            for surface in LOCAL:
+                old_tools = _get_platform_tools(config, surface)
+                new_tools = _get_platform_tools(patched, surface)
+                if opts.connector not in new_tools or (new_tools - {opts.connector}) != (old_tools - {opts.connector}):
+                    raise ValueError(f'{profile}: rollout would not exclusively add connector on {surface}')
+            print(f'{profile}: {"unchanged" if patched == config else "add to cli + desktop"}', flush=True)
+            if patched != config:
+                yaml = YAML(typ='rt')
+                yaml.preserve_quotes = True
+                doc = yaml.load(before.decode())
+                doc.setdefault('mcp_servers', {}).setdefault(opts.connector, entry)
+                for platform in LOCAL:
+                    ts = doc['platform_toolsets'][platform]
+                    if opts.connector not in ts:
+                        ts.append(opts.connector)
+                output = io.StringIO()
+                yaml.dump(doc, output)
+                after = output.getvalue()
+                if safe_load(after) != patched:
+                    raise ValueError(f'YAML round trip changed unrelated data for {profile}')
+                changes.append((path, before, after.encode()))
+        if not opts.apply or not changes:
+            return
+        if not os.access(entry['command'], os.X_OK) or not Path(entry['command']).is_file():
+            raise ValueError('Registry command is not an executable file')
+        backup = Path(tempfile.mkdtemp(prefix='share-connectors-', dir=home / 'backups'))
+        print(f'Backups: {backup}', flush=True)
+        for path, before, _ in changes:
+            (backup / f'{path.parent.name}.yaml').write_bytes(before)
+        for path, before, after in changes:
+            replace(path, before, after)
+            print(f'{path.parent.name}: config written; reload and live verification pending', flush=True)
+
+
+if __name__ == '__main__':
+    main()
