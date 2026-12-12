@@ -18,7 +18,10 @@
   "dependencies": {
     "@earendil-works/pi-agent-core": "file:../../huginn/packages/agent",
     "@earendil-works/pi-ai": "file:../../huginn/packages/ai",
+    "@earendil-works/pi-codemode": "file:../../huginn/packages/codemode",
     "@earendil-works/pi-coding-agent": "file:../../huginn/packages/coding-agent",
+    "@earendil-works/pi-mcp": "file:../../huginn/packages/mcp",
+    "@earendil-works/pi-schema": "file:../../huginn/packages/schema",
     "@earendil-works/pi-tui": "file:../../huginn/packages/tui",
     "@resvg/resvg-js": "2.6.2",
     "grok-mermaid": "0.2.3",
