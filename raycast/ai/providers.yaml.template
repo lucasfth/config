@@ -15,12 +15,12 @@ providers:
     api_keys:
       mimer: ${MIMER_API_KEY}
     models:
-      # ── Mimer (Qwen4 via Basalt) ───────────────────────────────────
-      # Basalt serves NVFP4 with eight slots and a 491,520-token request cap.
+      # ── Mimer (Swift Qwen4 via Basalt) ─────────────────────────────
+      # Basalt serves Swift Qwen4 35B-A3B NVFP4 with eight slots and a 491,520-token request cap.
       # The GGUF and Qwen3.8 model IDs are retained for compatibility.
       - id: Qwen4-35B-A3B-Q6_K.gguf
-        name: Qwen4 35B A3B (Mimer)
-        description: Qwen4 35B A3B NVFP4 on Mimer via Basalt
+        name: Swift Qwen4 35B A3B (Mimer)
+        description: Swift Qwen4 35B A3B NVFP4 on Mimer via Basalt
         context: 491520
         abilities:
           temperature:
@@ -185,10 +185,10 @@ providers:
           system_message: { supported: true }
           tools: { supported: true }
           reasoning_effort: { supported: false }
-      # ── Qwen (via proxy → Mimer Qwen4 backend) ─────────────────────
-      # Both routes share Mimer's text-only Basalt backend.
+      # ── Qwen (via proxy → Mimer Swift Qwen4 backend) ───────────────
+      # Both routes share Mimer's text-only Basalt backend (Swift Qwen4).
       - id: Qwen4-35B-A3B-Q6_K.gguf
-        name: Qwen4 35B A3B (Proxy)
+        name: Swift Qwen4 35B A3B (Proxy)
         context: 491520
         abilities:
           temperature: { supported: true }

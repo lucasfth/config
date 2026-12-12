@@ -1,6 +1,6 @@
 {
   "id": "Qwen4-35B-A3B-Q6_K.gguf",
-  "name": "Mimer Qwen4 35B A3B (Basalt)",
+  "name": "Mimer Swift Qwen4 35B A3B (Basalt)",
   "reasoning": true,
   "input": ["text"],
   "contextWindow": 491520,
