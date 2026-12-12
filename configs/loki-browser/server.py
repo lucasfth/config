@@ -19,7 +19,7 @@ import yaml
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
-from tabs import OwnedTabs
+from tabs import OwnedTabs, app_origin
 
 CONFIG_PATH = Path(os.environ.get("HERMES_HOME", str(Path.home() / ".hermes"))) / "mcp-browser-server/config.yaml"
 CONFIG = yaml.safe_load(CONFIG_PATH.read_text())
@@ -85,12 +85,17 @@ for(let i=0;i<roots.length;i++){
     if(e.shadowRoot&&e.getClientRects().length)roots.push(e.shadowRoot);
 }"""
 
-PAGE_STATE = r"""(()=>{""" + DOM_ROOTS + r"""
+PAGE_CHECK = r"""
 const visible=s=>roots.some(root=>Array.from(root.querySelectorAll(s)).some(e=>e.getClientRects().length>0));
-return {origin:location.origin,ready:document.readyState==='complete',blocked:
-visible('input[type="password"],input[autocomplete="one-time-code"],input[name="otp"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"]') ||
-/(?:^|[\s/_-])(login|signin|sign-in|two-factor|verification|challenge)(?:$|[\s/_.-])/i.test(document.title+' '+location.pathname)};
-})()"""
+const blocked=visible('input[type="password"],input[autocomplete="one-time-code"],input[name="otp"],iframe[src*="recaptcha"],iframe[src*="hcaptcha"]') ||
+/(?:^|[\s/_-])(login|signin|sign-in|two-factor|verification|challenge|mitid)(?:$|[\s/_.-])/i.test(document.title+' '+location.pathname);
+"""
+PAGE_STATE = "(()=>{" + DOM_ROOTS + PAGE_CHECK + "return {origin:location.origin,ready:document.readyState==='complete',blocked};})()"
+
+
+def guarded_dom(origin, action):
+    return ("(()=>{if(location.origin!==" + json.dumps(origin) + ")throw Error('Unexpected origin');"
+            + DOM_ROOTS + PAGE_CHECK + "if(blocked)throw Error('Login required');" + action + "})()")
 
 # Values/hrefs are never included. The token pattern deliberately errs on refusal.
 CREDENTIAL = r"/password|passwd|token|secret|credential|one-time|otp|username|email/i"
@@ -105,9 +110,9 @@ def require_page(ws, origin):
     return state
 
 
-def text_expression(selector):
+def text_expression(selector, origin):
     target = "document.body" if not selector else f"document.querySelector({json.dumps(selector)})"
-    return f"""(()=>{{{DOM_ROOTS}const e={target};if(!e)return 'NOT_FOUND';
+    return guarded_dom(origin, f"""const e={target};if(!e)return 'NOT_FOUND';
 if(e.matches('input,textarea,[contenteditable]')||{CREDENTIAL}.test([e.id,e.getAttribute('aria-label')].join(' ')))throw Error('Credential field');
 const parts=[];
 if(e===document.body){{
@@ -118,7 +123,38 @@ if(e===document.body){{
   }}
 }}
 parts.push(e.innerText||'');
-return parts.join('\\n').replace(/\\/cpsess[^/\\s]*/g,'/[session]').replace(/https?:\\/\\/[^\\s<>]+/g,'[link]').slice(0,12000);}})()"""
+return parts.join('\\n').replace(/\\/cpsess[^/\\s]*/g,'/[session]').replace(/https?:\\/\\/[^\\s<>]+/g,'[link]').slice(0,12000);""")
+
+
+def links_expression(origin, label):
+    return guarded_dom(origin, r"""
+const links=[];
+for(const root of roots)for(const a of root.querySelectorAll('a[href]')){
+  if(!a.getClientRects().length||getComputedStyle(a).visibility!=='visible'||
+     a.hasAttribute('download')||a.hasAttribute('ping')||(a.target&&a.target!=='_self'))continue;
+  const u=new URL(a.href);
+  if(u.origin!==location.origin||u.protocol!=='https:'||u.username||u.password||
+     /(?:^|[\s/_-])(login|logout|sign-?in|sign-?out|mitid|challenge|verification)(?:$|[\s/_.-])/i.test(u.pathname)||
+     [...u.searchParams.keys()].some(k=>/token|secret|password|credential|code|sso|session/i.test(k)))continue;
+  const text=(a.innerText||a.getAttribute('aria-label')||'').trim();
+  if(text&&text.length<=240&&!/https?:\/\//i.test(text))links.push({text,url:u.href});
+}
+const label=""" + json.dumps(label) + r""";
+return label===null ? links.slice(0,100).map(link=>link.text) :
+  links.filter(link=>link.text===label).slice(0,2).map(link=>link.url);
+""")
+
+
+def navigate_page(ws, url, origin, tab):
+    if run_cdp_command(ws, "Page.navigate", {"url": url}).get("errorText"):
+        raise ValueError("Page navigation failed")
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        time.sleep(0.2)
+        state = require_page(ws, origin)
+        if state.get("ready"):
+            return {"status": "ready", "tab": tab, "origin": origin}
+    raise ValueError("Page load timed out; no other tab was used")
 
 
 def control_expression(selector, value=None):
@@ -146,6 +182,13 @@ def definition(name, description, properties, required=()):
         "required": list(required)}}
 
 
+LINKS_TOOL = definition(
+    "browser_links",
+    "List visible same-origin navigation link labels on an owned tab, or open one exact unique label. No buttons, forms, downloads or authentication.",
+    {"label": {"type": "string", "maxLength": 240}},
+)
+
+
 TOOLS = [
     definition("browser_navigate", "Open an HTTPS website using the existing logged-in profile. Automatically creates/reuses a bridge-owned tab; no tab name required. Never selects personal/other-agent tabs. Use this first. Login/2FA requires Lucas.", {"url": {"type": "string"}}, ["url"]),
     definition("browser_get_text", "Read the current bridge-owned website. No tab name required. Stops at login/challenge pages.", {"selector": {"type": "string", "maxLength": 1000}}),
@@ -156,7 +199,7 @@ TOOLS = [
 
 
 def call_tool(name, args):
-    if name not in {tool["name"] for tool in TOOLS}:
+    if name != "browser_links" and name not in {tool["name"] for tool in TOOLS}:
         raise ValueError("Unknown browser tool")
     tab = args.get("tab")
     # Serialize selection + operation: no other request can navigate our tab mid-call.
@@ -168,24 +211,28 @@ def call_tool(name, args):
             tab = owned.workspace(tab, url)
             ws = owned.navigate(tab, url)
             run_cdp_command(ws, "Page.enable")
-            result = run_cdp_command(ws, "Page.navigate", {"url": url})
-            if result.get("errorText"):
-                raise ValueError("Page navigation failed")
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                time.sleep(0.2)
-                state = require_page(ws, owned.owned[tab]["origin"])
-                if state.get("ready"):
-                    return {"status": "ready", "tab": tab, "origin": state["origin"]}
-            raise ValueError("Page load timed out; no other tab was used")
+            return navigate_page(ws, url, owned.owned[tab]["origin"], tab)
         tab = owned.workspace(tab)
         ws = owned.resolve(tab)
-        require_page(ws, owned.owned[tab]["origin"])
+        origin = owned.owned[tab]["origin"]
         selector = args.get("selector")
         if selector is not None and (not isinstance(selector, str) or not 0 < len(selector) <= 1000):
             raise ValueError("Invalid selector")
         if name == "browser_get_text":
-            return {"text": evaluate(ws, text_expression(selector)), "tab": tab}
+            return {"text": evaluate(ws, text_expression(selector, origin)), "tab": tab}
+        if name == "browser_links":
+            label = args.get("label")
+            if label is not None and (not isinstance(label, str) or not 0 < len(label) <= 240):
+                raise ValueError("Expected an exact visible link label")
+            links = evaluate(ws, links_expression(origin, label))
+            if not isinstance(links, list):
+                raise ValueError("Could not read links")
+            if label is None:
+                return {"labels": links, "tab": tab}
+            if len(links) != 1 or not isinstance(links[0], str) or app_origin(links[0]) != origin:
+                raise ValueError("Expected one visible same-origin link with that label")
+            return navigate_page(ws, links[0], origin, tab)
+        require_page(ws, origin)
         if name == "browser_click":
             if not selector:
                 raise ValueError("Selector required")
@@ -224,6 +271,8 @@ async def mcp_endpoint(request: MCPRequest):
         try:
             args = params.get("arguments", {})
             if not isinstance(args, dict): raise ValueError("Expected tool arguments object")
+            if params.get("name") == "browser_links":
+                raise ValueError("Unknown browser tool")
             result = await asyncio.to_thread(call_tool, params.get("name"), args)
             content = [{"type": "image", "mimeType": "image/png", "data": result["image"]}] if "image" in result else [{"type": "text", "text": json.dumps(result)}]
             reply["result"] = {"content": content}

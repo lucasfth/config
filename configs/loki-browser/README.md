@@ -63,6 +63,24 @@ Do not restart `dk.loki.gateway`, Chrome or the CDP tunnel. After restart, check
 MCP initialize/version 1.2.1 and tool schemas, then verify through Ratatosk with
 an owned tab. On failure restore the backup and restart only this bridge.
 
+## Hermes Bot Chat connector
+
+`stdio_bridge.py` exposes `browser_navigate`, `browser_get_text`, and
+`browser_links`. The last tool lists visible same-origin link labels or opens
+one exact, unique label. It cannot operate button-only or embedded inboxes.
+Text and link reads check the origin and sign-in state during extraction.
+
+The stdio connector starts no HTTP listener and does not change the live
+Ratatosk service. Tab maps are process-local; sign-ins in dedicated Chrome are
+shared across bots. Do not sign in there with a bot-private account. The tools
+cannot adopt daily Chrome tabs, execute arbitrary code, click or fill forms.
+
+The three Python files run together under
+`~/loki-data/live/hermes/gimle-chrome-mcp/` using Hermes MCP 2.x and existing
+service-vendor packages. Enable local chat surfaces only. After changing a
+stanza, reload MCP in an idle chat and test navigation, link selection and read.
+For roster status and rollback, see Muninn `tech/Gimle-Bot-Quickstart.md`.
+
 ## Tests
 
 Stdlib tests locally (ASGI dependencies are already available in Gimle's managed

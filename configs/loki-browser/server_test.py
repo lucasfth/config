@@ -49,6 +49,15 @@ class BridgeTests(unittest.TestCase):
         content = asyncio.run(ns['mcp_endpoint'](request))['result']['content']
         self.assertEqual(content, [{'type':'image','mimeType':'image/png','data':'IMAGE_FIXTURE'}])
 
+    def test_stdio_link_tool_is_not_callable_over_legacy_http(self):
+        ns = load_functions()
+        ns['call_tool'] = lambda *a: self.fail('legacy HTTP must not dispatch browser_links')
+        request = SimpleNamespace(id=4, method='tools/call', params={'name': 'browser_links'})
+        result = asyncio.run(ns['mcp_endpoint'](request))['result']
+        self.assertTrue(result['isError'])
+        self.assertEqual(result['content'][0]['text'], 'Unknown browser tool')
+
+
     def test_unknown_errors_do_not_leak(self):
         ns = load_functions()
         def fail(*a): raise RuntimeError('ws://localhost:9444/SECRET')
