@@ -4,3 +4,6 @@
 [submodule ".zsh/alias-tips"]
 	path = .zsh/alias-tips
 	url = https://github.com/djui/alias-tips.git
+[submodule "huginn"]
+	path = huginn
+	url = git@github.com:lucasfth/huginn.git
