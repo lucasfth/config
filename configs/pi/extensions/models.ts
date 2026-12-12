@@ -254,7 +254,8 @@ export function registerModelCommands(api: ModelCommandApi): void {
     description: "Temporarily switch the session model; @role selects a configured role",
     handler: (args, ctx) => runSwitch(api, args, ctx),
   });
-  for (const name of ["model", "models"]) {
+  // /model is reserved by the built-in interactive command (pi >= 1.9); roles live under /models.
+  for (const name of ["models"]) {
     api.registerCommand(name, {
       description: "Configure saved model roles; /switch changes only this session",
       handler: (args, ctx) => runModels(api, args, ctx),

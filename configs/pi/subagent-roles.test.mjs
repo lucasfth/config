@@ -65,11 +65,11 @@ test('prepared role defaults reach real subagent discovery without inheriting th
   });
 });
 
-test('/model role changes refresh only matching routes for the next discovery, then survive preparation', async () => {
+test('/models role changes refresh only matching routes for the next discovery, then survive preparation', async () => {
   await fixture(async ({ dir, agents, prepare }) => {
     let command;
     registerModelCommands({
-      registerCommand: (name, options) => { if (name === 'model') command = options.handler; },
+      registerCommand: (name, options) => { if (name === 'models') command = options.handler; },
       agentDir: () => dir,
       getAll: () => Object.keys(roles).map(name => ({ provider: 'replacement', id: `${name}-chosen`, reasoning: true })),
       hasConfiguredAuth: () => true,
@@ -95,7 +95,7 @@ test('/model role changes refresh only matching routes for the next discovery, t
   });
 });
 
-test('real SDK /model command updates registered subagent list defaults without a model request', async () => {
+test('real SDK /models command updates registered subagent list defaults without a model request', async () => {
   await fixture(async ({ dir }) => {
     const { createAgentSession, SessionManager } = await import('@earendil-works/pi-coding-agent');
     const settingsFile = path.join(dir, 'settings.json');
@@ -119,7 +119,7 @@ test('real SDK /model command updates registered subagent list defaults without 
       const before = await list();
       assert.ok(!before.isError, JSON.stringify(before));
       assert.match(JSON.stringify(before), /vision/);
-      await session.prompt('/model role vision neo-proxy/claude-opus-5-5:low');
+      await session.prompt('/models role vision neo-proxy/claude-opus-5-5:low');
       const after = await list();
       assert.ok(!after.isError, JSON.stringify(after));
       const discovered = new Map(discoverAgents(dir, 'user', 'neo-proxy').agents.map(agent => [agent.name, agent]));

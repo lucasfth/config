@@ -102,7 +102,7 @@ test("/models role assignment persists roles and modes without changing settings
 
 
 
-for (const roleCommand of ['model', 'models']) test(`/${roleCommand} opens role configuration before model selection and never switches the session`, async () => {
+for (const roleCommand of ['models']) test(`/${roleCommand} opens role configuration before model selection and never switches the session`, async () => {
   const runtime = await mkdtemp(path.join(os.tmpdir(), 'pi-role-first-'));
   try {
     await writeFile(path.join(runtime, 'roles.json'), JSON.stringify({ default: { provider: 'neo-proxy', modelId: 'gpt-6-luna', thinkingLevel: 'medium' }, task: { provider: 'old', modelId: 'old-task', thinkingLevel: 'low' } }));
