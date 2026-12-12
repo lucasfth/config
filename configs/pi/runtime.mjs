@@ -69,7 +69,7 @@ async function privateJson(filename, value) {
 
 
 function requiredProxyModels() {
-  const existing = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6-luna', 'claude-opus-5-5', 'claude-haiku-5-5'];
+  const existing = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra', 'gpt-6.1-sol', 'gpt-6-luna', 'claude-opus-5-5', 'claude-haiku-5-5'];
   const additional = [
     'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-fable-5-2',
     'gpt-6-chat-thinking',

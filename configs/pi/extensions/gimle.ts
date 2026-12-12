@@ -304,6 +304,7 @@ export default function lokiBrowser(pi: ExtensionAPI): void {
             await session.use(created.targetId);
             await session._call('Page.enable');
             const loaded = session.waitFor('Page.loadEventFired', undefined, 15000);
+            loaded.catch(() => {}); // orphan-safe: a failed navigate must not leave the timeout rejection unhandled
             await session._call('Page.navigate',{url:requested!.href});
             await loaded;
           }
@@ -324,6 +325,7 @@ export default function lokiBrowser(pi: ExtensionAPI): void {
           if (params.action === 'navigate') {
             if (!requested || requested.origin !== state.origin) throw new Error('navigate requires a URL on the current assigned app origin.');
             const loaded = session.waitFor('Page.loadEventFired', undefined, 15000);
+            loaded.catch(() => {}); // orphan-safe: a failed navigate must not leave the timeout rejection unhandled
             await session._call('Page.navigate',{url:requested.href});
             await loaded;
             requireAssignedApp(await pageState(session), tab, params.action);

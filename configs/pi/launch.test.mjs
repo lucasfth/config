@@ -102,7 +102,7 @@ test('required metadata wins and offline fallback keeps persisted entries during
     await prepareRuntime({ agentDir: dir, env });
     const file = path.join(dir, 'models.json');
     const config = JSON.parse(await readFile(file, 'utf8'));
-    const configIds = ['gpt-6.2-sol', 'gpt-6.2-astra'];
+    const configIds = ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra'];
     const stale = id => ({ id, name: id, reasoning: false, input: ['text'], contextWindow: 32768, maxTokens: 4096 });
     config.providers['neo-proxy'].models = config.providers['neo-proxy'].models
       .filter(model => !configIds.includes(model.id) && model.id !== 'gpt-6.1-terra')

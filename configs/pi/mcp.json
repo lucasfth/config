@@ -15,6 +15,12 @@
       "url": "https://mcp.webflow.com/mcp",
       "exposure": "codemode",
       "description": "Inspect Webflow sites, CMS, domains and report integrations. Site changes and publishing require explicit approval."
+    },
+    "gptzero": {
+      "type": "http",
+      "url": "https://api.gptzero.me/mcp",
+      "description": "GPTZero AI-text detection via Lucas's account (OAuth sign-in). Used to check whether paper paragraphs read as AI-generated; detection consumes GPTZero credits.",
+      "exposure": "codemode"
     }
   }
 }
