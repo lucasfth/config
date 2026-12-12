@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Hermes v1.0.0 (peeled release tag).
-    hermes-agent.url = "github:NousResearch/hermes-agent/2e0157dd930767521e3f9ed1a7f61a7b59a0576d";
+    # Hermes v1.0.2 (peeled release tag).
+    hermes-agent.url = "github:NousResearch/hermes-agent/750c82d8c6ea29fe0d431cd71d4baef86692eb64";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -39,7 +39,7 @@
               fetchPnpmDeps = attrs:
                 pkgs.fetchPnpmDeps (attrs
                   // {
-                    hash = "sha256-1vjeGjq9WRgVFvdCnkXhMfb5apuwP9tTDPlswMxtF+w=";
+                    hash = "sha256-JjhpuDOffY/o5e2OHZ+xDc+7iraatFwXgu2VTdT/rFw=";
                   });
             }
             // lib.optionalAttrs (toString path == "${hermes-agent}/nix/desktop.nix") {
