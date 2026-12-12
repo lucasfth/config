@@ -114,7 +114,7 @@ try {
   pty.onData(data=>{const text=String(data);raw+=text;if(text.includes('\x1b[c'))pty.write('\x1b[?62;c');if(text.includes('\x1b[6n'))pty.write('\x1b[1;1R');if(text.includes('\x1b[16t'))pty.write('\x1b[6;20;16t')});
   await pty.waitFor('Huginn · Pi',{timeout:20000});
   const terminalBefore = await terminalState('before');
-  pty.write('/model\r');await pty.waitFor('Configure model roles',{timeout:10000});
+  pty.write('/models\r');await pty.waitFor('Configure model roles',{timeout:10000});
   assert.ok(raw.slice(raw.lastIndexOf('Configure model roles')).includes('task'));
   pty.write('\x1b[B'); pty.write('\x1b[B'); pty.write('\r');
   await pty.waitFor('Assign model for task', { timeout: 10000 });
