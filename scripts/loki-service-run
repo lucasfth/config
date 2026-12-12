@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one native Loki service only after its encrypted home is available."""
+"""Run one native Loki service from Gimle's main Data volume."""
 import os
 from pathlib import Path
 import json
@@ -50,7 +50,10 @@ def auxiliary_command(service):
 
 
 def service_runtime(service):
-    # hermes-source lost its committed dependency environment; all services share the v0.23.2 runtime.
+    if service == 'gateway':
+        source = LIVE / 'hermes-v1.0.0-stage.tFm1IS/hermes'
+        return source, source / '.venv/bin/python'
+    # Sidecars retain their existing managed dependency closure.
     return (
         LIVE / 'update-staging-20261118-v0.23.2/hermes-loki-v0.23.2',
         HOME / 'tools/python-3.14.9+20261021-darwin-arm64/bin/python3',
@@ -62,8 +65,9 @@ def main():
     assert os.environ.get('HOME') == '/Users/gimle', 'Wrong service HOME'
     assert len(sys.argv) == 2 and sys.argv[1] in SERVICES, 'Unknown service'
     service = sys.argv[1]
-    assert VOLUME.is_mount() and not VOLUME.is_symlink(), 'Encrypted volume not mounted'
-    assert VOLUME.stat().st_uid == 501 and stat.S_IMODE(VOLUME.stat().st_mode) == 0o700
+    data = VOLUME.lstat()
+    assert stat.S_ISDIR(data.st_mode) and data.st_dev == VOLUME.parent.stat().st_dev and not VOLUME.is_mount(), 'Loki data is not on the main volume'
+    assert data.st_uid == 501 and stat.S_IMODE(data.st_mode) == 0o700, 'Loki data is not private'
     assert (LIVE / 'preparation.json').is_file(), 'Native runtime not prepared'
     auxiliary = service in ('chrome-browser', 'tts-tunnel')
     gate_name = 'auxiliary' if auxiliary else 'production'
