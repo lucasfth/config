@@ -75,6 +75,7 @@ in {
       # ── config-add helper (cross-platform) ────────────────────
       ".local/bin/config-add".source = "${flakeDir.outPath}/scripts/config-add";
       ".local/bin/sigyn-vnc".source = "${flakeDir.outPath}/scripts/sigyn-vnc";
+      ".local/bin/search-mcp".source = "${flakeDir.outPath}/scripts/search-mcp";
     }
     // lib.optionalAttrs (hostname != "gimle") {
       "muninn".source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/Desktop/code/muninn";

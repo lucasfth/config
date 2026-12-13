@@ -21,6 +21,11 @@
       "url": "https://api.gptzero.me/mcp",
       "description": "GPTZero AI-text detection via Lucas's account (OAuth sign-in). Used to check whether paper paragraphs read as AI-generated; detection consumes GPTZero credits.",
       "exposure": "codemode"
+    },
+    "search": {
+      "command": "~/config/scripts/search-mcp",
+      "description": "Drive the installed Search browser (agent socket). Search asks consent in its window on the first tool call; work in the agent's own tabs.",
+      "exposure": "codemode"
     }
   }
 }
