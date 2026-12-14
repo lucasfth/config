@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Hermes v1.0.4 (peeled release tag).
-    hermes-agent.url = "github:NousResearch/hermes-agent/3158e0779add50282a6fa69e16e4eb2a26a9a623";
+    # Hermes post-v1.0.4 main (9a8f5e4f): refreshed pnpm-deps-hash fixes the offline webapp build.
+    hermes-agent.url = "github:NousResearch/hermes-agent/9a8f5e4f4c97d445bf555fec11b80fecbc801f0b";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
