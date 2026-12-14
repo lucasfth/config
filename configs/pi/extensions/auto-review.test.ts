@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
-import autoReview, { snapshotWorkspace, stableWorkspaceSnapshot, workspaceDelta, diffReviewTask, parseReviewOutcome } from './auto-review.ts';
+import autoReview, { snapshotWorkspace, stableWorkspaceSnapshot, workspaceDelta, workspaceDeltaChunks, diffReviewTask, parseReviewOutcome } from './auto-review.ts';
 
 function initRepo(root: string) {
   execFileSync('git', ['init', '-q'], { cwd: root });
@@ -72,6 +72,28 @@ test('clean tracked edits produce task-only textual diff; no-change is not revie
       assert.equal(requests.some(item => item.method === 'spawn'), false);
       assert.equal(transcriptEntries.length, 0);
     } finally { await rm(noChange, { recursive: true, force: true }); }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('brand-new files are reviewed as additions and oversized deltas are chunked under the cap', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'auto-review-chunk-'));
+  try {
+    initRepo(root);
+    await writeFile(path.join(root, 'base.txt'), 'baseline');
+    execFileSync('git', ['add', 'base.txt'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'base'], { cwd: root });
+    const before = await stableWorkspaceSnapshot(root, true);
+    const newline = String.fromCharCode(10);
+    const bigContent = Array.from({ length: 2000 }, (_, i) => 'line-' + i + '-padding-padding-padding').join(newline) + newline;
+    await writeFile(path.join(root, 'new-big.yaml'), bigContent);
+    const after = await stableWorkspaceSnapshot(root);
+    const chunks = workspaceDeltaChunks(before, after);
+    assert.ok(chunks, 'expected chunks for a brand-new oversized file');
+    assert.ok(chunks!.length >= 2, 'expected the oversized delta to split into multiple chunks');
+    assert.ok(chunks!.every(c => c.length <= 48_000), 'every chunk must fit the input cap');
+    assert.ok(chunks!.some(c => c.includes('new-big.yaml')), 'the brand-new file must be reviewed by content');
+    const joined = workspaceDelta(before, after);
+    assert.ok(joined?.includes('new-big.yaml'), 'workspaceDelta still joins the chunks');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

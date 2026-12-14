@@ -105,13 +105,33 @@ export async function stableWorkspaceSnapshot(cwd: string, retainCleanTracked = 
   return second;
 }
 
-export function workspaceDelta(before: Snapshot, after: Snapshot): string | undefined {
+function splitPatchByLines(patch: string, maxChars: number): string[] {
+  const lines = patch.split('\n');
+  const out: string[] = [];
+  let current: string[] = [];
+  let size = 0;
+  for (const line of lines) {
+    if (size + line.length + 1 > maxChars && current.length) {
+      out.push(current.join('\n'));
+      current = [];
+      size = 0;
+    }
+    current.push(line);
+    size += line.length + 1;
+  }
+  if (current.length) out.push(current.join('\n'));
+  return out;
+}
+
+export function workspaceDeltaChunks(before: Snapshot, after: Snapshot): string[] | undefined {
   const names = [...new Set([...before.files.keys(), ...after.files.keys()])].sort();
-  const chunks: string[] = [];
+  const filePatches: string[] = [];
   for (const name of names) {
     const oldFile = before.files.get(name), newFile = after.files.get(name);
     if (oldFile?.hash === newFile?.hash) continue;
-    if (!before.tracked.has(name)) throw new Error(`file ${name} was untracked at baseline; task-only changes cannot be proven; review incomplete`);
+    // A file untracked at baseline is only unprovable if it already existed there;
+    // a brand-new file's whole content is the task's change, so review it as an addition.
+    if (!before.tracked.has(name) && before.files.has(name)) throw new Error(`file ${name} was untracked at baseline; task-only changes cannot be proven; review incomplete`);
     if (before.dirty.has(name)) throw new Error(`file ${name} already had pre-task changes; task-only hunks cannot be proven; review incomplete`);
     if (!newFile) throw new Error(`deleted file ${name} cannot be safely reviewed; review incomplete`);
     if (oldFile?.overFileLimit || newFile.overFileLimit) throw oversizedFile(name);
@@ -119,13 +139,31 @@ export function workspaceDelta(before: Snapshot, after: Snapshot): string | unde
     const oldContent = oldFile?.content ?? '';
     const newContent = newFile.content;
     if (typeof newContent !== 'string') throw new Error(`task content unavailable for ${name}; review incomplete`);
-    chunks.push(createPatch(name, oldContent, newContent, '', '', { context: 0 }));
+    filePatches.push(createPatch(name, oldContent, newContent, '', '', { context: 0 }));
   }
-  if (!chunks.length) return undefined;
-  if ([...after.dirty].some(name => !after.tracked.has(name) && !before.files.has(name))) throw new Error('task added untracked file(s); no pre-task baseline exists; review incomplete');
-  const delta = chunks.join('\n');
-  if (delta.length > MAX_INPUT_CHARS) throw new Error(`task delta exceeds ${MAX_INPUT_CHARS} characters; review skipped as incomplete`);
-  return delta;
+  if (!filePatches.length) return undefined;
+  // Group per-file patches into review-sized chunks; split any patch that alone
+  // exceeds the input cap so large single-file changes are reviewed in pieces.
+  const chunks: string[] = [];
+  let current = '';
+  for (const patch of filePatches) {
+    if (patch.length > MAX_INPUT_CHARS) {
+      if (current) { chunks.push(current); current = ''; }
+      for (const sub of splitPatchByLines(patch, MAX_INPUT_CHARS)) chunks.push(sub);
+    } else if (current && current.length + 1 + patch.length > MAX_INPUT_CHARS) {
+      chunks.push(current);
+      current = patch;
+    } else {
+      current = current ? `${current}\n${patch}` : patch;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+export function workspaceDelta(before: Snapshot, after: Snapshot): string | undefined {
+  const chunks = workspaceDeltaChunks(before, after);
+  return chunks ? chunks.join('\n') : undefined;
 }
 
 export function diffReviewTask(changes: string, baselineDigest: string, userTask: string): string {
@@ -244,18 +282,27 @@ export default function autoReviewExtension(pi: ExtensionAPI, testOptions: { rpc
     let current: Snapshot;
     try { current = await stableWorkspaceSnapshot(ctx.cwd); }
     catch (error) { round = MAX_ROUNDS; transcript(`workspace snapshot incomplete: ${error instanceof Error ? error.message : String(error)}`); return; }
-    let delta: string | undefined;
-    try { delta = workspaceDelta(baseline, current); }
+    let chunks: string[] | undefined;
+    try { chunks = workspaceDeltaChunks(baseline, current); }
     catch (error) { round = MAX_ROUNDS; transcript(`task delta incomplete: ${error instanceof Error ? error.message : String(error)}`); return; }
-    if (!delta) { round = MAX_ROUNDS; return; }
+    if (!chunks || !chunks.length) { round = MAX_ROUNDS; return; }
     round++; pending = true;
-    let report: string;
-    try { report = await launchReview(ctx, delta, baseline); }
-    catch (error) { pending = false; round = MAX_ROUNDS; transcript(`review failed: ${error instanceof Error ? error.message : String(error)}; no clean-review claim.`); return; }
+    const outcomes: ReviewOutcome[] = [];
+    let failure: string | undefined;
+    for (const chunk of chunks) {
+      let report: string;
+      try { report = await launchReview(ctx, chunk, baseline); }
+      catch (error) { failure = `review failed: ${error instanceof Error ? error.message : String(error)}; no clean-review claim.`; break; }
+      try { outcomes.push(parseReviewOutcome(report)); }
+      catch (error) { failure = `review result incomplete: ${error instanceof Error ? error.message : String(error)}; no clean-review claim.`; break; }
+    }
     pending = false;
-    let outcome: ReviewOutcome;
-    try { outcome = parseReviewOutcome(report); }
-    catch (error) { round = MAX_ROUNDS; transcript(`review result incomplete: ${error instanceof Error ? error.message : String(error)}; no clean-review claim.`); return; }
+    if (failure) { round = MAX_ROUNDS; transcript(failure); return; }
+    const status: ReviewOutcome['status'] = outcomes.some(item => item.status === 'findings') ? 'findings' : 'clean';
+    const combinedReport = outcomes.length === 1
+      ? outcomes[0].report
+      : outcomes.map((item, index) => `--- automatic review chunk ${index + 1} of ${outcomes.length} ---\n${item.report}`).join('\n\n');
+    const outcome: ReviewOutcome = { status, report: combinedReport };
     const entry = { type: 'custom_message' as const, customType: 'auto-review', content: `Automatic review ${round}/${MAX_ROUNDS}:\n${outcome.report}`, display: true };
     if (outcome.status === 'findings' && round < MAX_ROUNDS) {
       awaitingContinuation = true;
