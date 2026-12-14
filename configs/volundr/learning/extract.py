@@ -324,7 +324,9 @@ def nightly(config_path):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if config.get('provider_env'):
             load_provider_env(Path(config['provider_env']))
-        model = dream_model(Path(config['dream_script']),budget_state=state_dir/'auto-review')
+        # Extraction draws from its own budget route so it cannot drain the
+        # review's shared three-turn allowance (auto-review) before 03:43 runs.
+        model = dream_model(Path(config['dream_script']),budget_state=state_dir/'extraction')
         if config.get('chunked_enabled') is not True:
             return distil(vault, state_dir, model)
         from .chunked import drain
