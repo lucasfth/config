@@ -111,6 +111,13 @@ function splitPatchByLines(patch: string, maxChars: number): string[] {
   let current: string[] = [];
   let size = 0;
   for (const line of lines) {
+    if (line.length > maxChars) {
+      if (current.length) { out.push(current.join('\n')); current = []; size = 0; }
+      for (let offset = 0; offset < line.length; offset += maxChars) {
+        out.push(line.slice(offset, offset + maxChars));
+      }
+      continue;
+    }
     if (size + line.length + 1 > maxChars && current.length) {
       out.push(current.join('\n'));
       current = [];

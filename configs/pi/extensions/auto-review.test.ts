@@ -97,6 +97,25 @@ test('brand-new files are reviewed as additions and oversized deltas are chunked
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a single oversized patch line is split so no chunk exceeds the cap', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'auto-review-longline-'));
+  try {
+    initRepo(root);
+    await writeFile(path.join(root, 'base.txt'), 'baseline');
+    execFileSync('git', ['add', 'base.txt'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'base'], { cwd: root });
+    const before = await stableWorkspaceSnapshot(root, true);
+    const newline = String.fromCharCode(10);
+    await writeFile(path.join(root, 'long.yaml'), 'q'.repeat(60_000) + newline + 'short: value' + newline);
+    const after = await stableWorkspaceSnapshot(root);
+    const chunks = workspaceDeltaChunks(before, after);
+    assert.ok(chunks, 'expected chunks for the long-line file');
+    assert.ok(chunks!.every(c => c.length <= 48_000), 'no chunk may exceed the cap even with an oversized single line');
+    const qCount = chunks!.join('').split('q').length - 1;
+    assert.equal(qCount, 60_000, 'the oversized line content is preserved across chunks');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('large clean tracked files do not block small edits but changing them fails closed', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'auto-review-large-'));
   try {
