@@ -49,7 +49,12 @@
                   buildPnpmPackage = attrs:
                     args.hermesNpmLib.buildPnpmPackage (attrs
                       // {
-                        patches = (attrs.patches or []) ++ [./configs/hermes-desktop/obel-mono.patch];
+                        patches =
+                          (attrs.patches or [])
+                          ++ [
+                            ./configs/hermes-desktop/obel-mono.patch
+                            ./configs/hermes-desktop/quiet-chat.patch
+                          ];
                       });
                 };
             });
