@@ -1,5 +1,10 @@
 # Loki browser MCP bridge
 
+**Retired on Gimle.** The Chrome backend was removed. Do not deploy, restart,
+or reconnect this bridge as a replacement. For signed-in work use a responding,
+user-visible Hermes Desktop Preview. The implementation and notes below are
+historical; they do not establish current service health or authorization.
+
 Canonical source for the Ratatosk HTTP bridge on Gimle, port 8767. This is
 separate from Pi's `loki_browser` tool. The bridge attaches only to existing
 Chrome on loopback 9444, using its existing logged-in agent profile. It never
@@ -46,7 +51,7 @@ claim login merely from CDP or MCP health.
 - Tabs are in-memory; restarting forgets ownership without adopting or closing
   existing tabs. A new navigate creates a new owned tab automatically.
 
-## Deployment
+## Historical deployment (do not run)
 
 Live directory: `/Users/gimle/loki-data/live/hermes/mcp-browser-server/`.
 Staging: `/Users/gimle/loki-data/staging/browser-owned-tabs/`.
@@ -63,7 +68,7 @@ Do not restart `dk.loki.gateway`, Chrome or the CDP tunnel. After restart, check
 MCP initialize/version 1.2.1 and tool schemas, then verify through Ratatosk with
 an owned tab. On failure restore the backup and restart only this bridge.
 
-## Hermes Bot Chat connector
+## Historical Hermes Bot Chat connector
 
 `stdio_bridge.py` exposes `browser_navigate`, `browser_get_text`, and
 `browser_links`. The last tool lists visible same-origin link labels or opens

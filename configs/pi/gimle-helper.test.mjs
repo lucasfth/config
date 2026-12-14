@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +11,7 @@ function fixture() {
   const bin = path.join(root, 'bin'); mkdirSync(bin);
   const log = path.join(root, 'ssh.log');
   writeFileSync(path.join(bin, 'ssh'), `#!/bin/bash\nprintf '%s\\n' "$*" >> "$TEST_LOG"\ncase " $* " in\n  *' -O check '*) exit 1;;\n  *' bash -s -- '*) cat > "$TEST_REMOTE";;\nesac\n`, { mode: 0o755 });
-  writeFileSync(path.join(bin, 'lsof'), '#!/bin/sh\nexit "${TEST_PORT_BUSY:-1}"\n', { mode: 0o755 });
+
   return { root, log, env: { ...process.env, HOME: root, PATH: `${bin}:${process.env.PATH}`, TEST_LOG: log, TEST_REMOTE: path.join(root, 'remote.sh') } };
 }
 
@@ -28,34 +28,17 @@ test('helper defaults to diagnostic status, with strict fixed Gimle SSH and no b
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 
-test('explicit start uses only a loopback 9444 tunnel and dedicated remote profile', () => {
+test('retired start and invalid actions never invoke SSH or create tunnel state', () => {
   const f = fixture();
   try {
     const result = spawnSync('bash', [script, 'start'], { env: f.env, encoding: 'utf8' });
-    assert.equal(result.status, 0, result.stderr);
-    const log = readFileSync(f.log, 'utf8');
-    assert.match(log, /-L 127\.0\.0\.1:9444:127\.0\.0\.1:9444/);
-    assert.match(log, /ExitOnForwardFailure=yes/);
-    assert.doesNotMatch(log, /9333|5999|freyr|StrictHostKeyChecking=no|accept-new|-R /i);
-    const remote = readFileSync(f.env.TEST_REMOTE, 'utf8');
-    assert.match(remote, /huginn-browser-gimle/);
-    assert.match(remote, /--remote-debugging-address=127\.0\.0\.1/);
-    assert.match(remote, /--remote-debugging-port=9444/);
-    assert.match(remote, /\/Applications\/Google Chrome.app/);
-    assert.doesNotMatch(remote, /pkill|headless|softwareupdate|\/Default|cookie/i);
-    execFileSync('bash', ['-n'], { input: remote });
-  } finally { rmSync(f.root, { recursive: true, force: true }); }
-});
-
-test('busy local port fails before remote startup; invalid action never reaches SSH', () => {
-  const f = fixture();
-  try {
-    const result = spawnSync('bash', [script, 'start'], { env: { ...f.env, TEST_PORT_BUSY: '0' }, encoding: 'utf8' });
-    assert.notEqual(result.status, 0);
-    assert.doesNotMatch(readFileSync(f.log, 'utf8'), /bash -s -- start/);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Gimle Chrome is retired.*Hermes Desktop Preview/);
     const invalid = spawnSync('bash', [script, 'surprise'], { env: f.env, encoding: 'utf8' });
     assert.equal(invalid.status, 2);
     assert.match(invalid.stderr, /usage/);
+    assert.equal(existsSync(f.log), false);
+    assert.equal(existsSync(path.join(f.root, '.cache')), false);
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 

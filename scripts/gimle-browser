@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Explicitly manage only Huginn's dedicated Chrome on Gimle. No activation on Pi load.
+# Fail closed on attempts to reactivate the retired Gimle Chrome route.
 set -euo pipefail
+if [[ "${1:-status}" == start ]]; then
+  echo 'Gimle Chrome is retired; use a responding Hermes Desktop Preview for signed-in work.' >&2
+  exit 1
+fi
 HOST=gimle@gimle.tail3e4ba0.ts.net
 STATE="$HOME/.cache/huginn-gimle-browser"
 SOCKET="$STATE/tunnel.sock"
@@ -21,33 +25,7 @@ owned() {
   EXPECTED="$CHROME --user-data-dir=$DIR/profile --remote-debugging-address=127.0.0.1 --remote-debugging-port=9444 --no-first-run --no-default-browser-check about:blank"
   [ "$COMMAND" = "$EXPECTED" ]
 }
-port_busy() { /usr/sbin/lsof -nP -iTCP:9444 -sTCP:LISTEN >/dev/null 2>&1; }
 case "$1" in
-  start)
-    if owned; then
-      echo "dedicated Gimle Chrome already running"
-      exit 0
-    fi
-    if port_busy; then echo "Remote port 9444 occupied by an unowned listener; refusing" >&2; exit 1; fi
-    [ -x "$CHROME" ] || { echo "Google Chrome is not installed at the approved app path" >&2; exit 1; }
-    umask 077
-    mkdir -p "$DIR/profile"
-    chmod 700 "$DIR" "$DIR/profile"
-    nohup "$CHROME" --user-data-dir="$DIR/profile" \
-      --remote-debugging-address=127.0.0.1 --remote-debugging-port=9444 \
-      --no-first-run --no-default-browser-check about:blank \
-      >"$DIR/chrome.log" 2>&1 </dev/null &
-    echo "$!" > "$PIDFILE"
-    for attempt in {1..20}; do
-      if owned && /usr/bin/curl -fsS --max-time 1 http://127.0.0.1:9444/json/version >/dev/null; then
-        echo "dedicated Gimle Chrome ready on loopback 9444"
-        exit 0
-      fi
-      sleep 1
-    done
-    echo "Chrome readiness failed; no tunnel opened. Check the dedicated browser on Gimle." >&2
-    exit 1
-    ;;
   stop)
     if owned; then
       kill "$PID"
@@ -70,28 +48,6 @@ REMOTE
 }
 
 case "${1:-status}" in
-  start)
-    if "${SSH[@]}" -S "$SOCKET" -O check "$HOST" >/dev/null 2>&1; then
-      remote status
-      echo "Gimle tunnel exists; status above does not authorize a different browser"
-      exit 0
-    fi
-    if lsof -nP -iTCP:9444 -sTCP:LISTEN >/dev/null 2>&1; then
-      echo "Local port 9444 occupied; refusing to attach or replace its listener" >&2
-      exit 1
-    fi
-    remote start
-    umask 077
-    mkdir -p "$STATE"
-    chmod 700 "$STATE"
-    if ! "${SSH[@]}" -M -S "$SOCKET" -fNT -o ControlPersist=no \
-      -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
-      -L 127.0.0.1:9444:127.0.0.1:9444 "$HOST"; then
-      echo "Tunnel failed; dedicated remote Chrome may remain running. No automatic stop attempted." >&2
-      exit 1
-    fi
-    echo "Gimle CDP tunnel ready on 127.0.0.1:9444; no app tabs opened"
-    ;;
   stop)
     if "${SSH[@]}" -S "$SOCKET" -O check "$HOST" >/dev/null 2>&1; then
       "${SSH[@]}" -S "$SOCKET" -O exit "$HOST"
@@ -104,5 +60,5 @@ case "${1:-status}" in
     else echo "helper-owned Gimle tunnel down"; fi
     remote status
     ;;
-  *) echo "usage: gimle-browser start|stop|status" >&2; exit 2;;
+  *) echo "usage: gimle-browser stop|status" >&2; exit 2;;
 esac

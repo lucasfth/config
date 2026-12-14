@@ -106,6 +106,10 @@ migration. Preserve phone originals until the cutover/rollback window closes.
 These are dated checks, not unattended-recovery acceptance. Historical bootstrap
 instructions below do not describe the current installed state.
 
+Browser supersession: Gimle Chrome and its CDP tunnel are retired. For signed-in
+work, require a responding user-visible Hermes Desktop Preview. Pi does not inherit
+that session. The legacy MCP is not a fallback. Standalone Obscura is for public reads.
+
 | Boundary | Evidence / remaining work |
 | --- | --- |
 | Config source | Backup/SSH-gate changes published as `3e8ba72e`; SSH/starship owner subsequently published `4637dde2`. Source publication is not broad system activation; preserve concurrent owner edits. |
@@ -116,7 +120,7 @@ instructions below do not describe the current installed state.
 | Pi | Historical native launch tests passed. Fresh development re-audit: all four MCP servers connect after the approved Muninn endpoint repair; two authenticated Muninn reads and a bounded project-tool read passed. See [current parity limits](gimle-dev-parity-2026-10-27.md). |
 | MacBook consumers | Two Muninn client URLs changed to Gimle with private backups and unchanged auth. Normal MacBook MCP list connected all four configured servers. Lucas separately approved retaining the matching canonical private URL, with no token changes or activation. |
 | Hue | Real read-only room-list call succeeded. No lighting changes were made. |
-| Browser | Login-holding Gimle Chrome is CDP `127.0.0.1:9444`; Hermes `browser_exec` (`browser.cdp_url`) drives it (target IDs verified live 2026-10-25). Legacy port-8767 browser MCP (`dk.loki.browser`) is healthy but its process predates the `cdp_local_port: 9444` edit and still serves the empty local Chrome on 9377 (TCP-peer verified) until an approved restart; no Freyr tunnel is involved. The separate restricted `loki_browser` uses dedicated Gimle Chrome; its owner reported live same-tab cPanel handoff and native-click acceptance. Public Hbit isolation remains blocked and its source is active WIP. Do not repurpose the legacy MCP or disturb Freyr's active tunnel. |
+| Browser (historical) | On 2026-10-25, `browser_exec` used Gimle Chrome on loopback `9444`, while the legacy browser MCP on `8767` served the separate Chrome on `9377`. Neither is a supported Gimle browser route now. Do not repurpose the legacy MCP or disturb Freyr. |
 | SSH aliases | Added host variables were rolled back. Gimle's shared-host include/activation gate was restored in published `3e8ba72e`. Separate owner published/verified the MacBook's Gimle shortcut as `4637dde2`; resolve effective config rather than assume the historical `loki` alias follows the agent. No private SSH/GPG keys copied. |
 | Accounts | GitHub-auth owner verified fresh env-unset `gh` API and ordinary private HTTPS Git using the existing managed gh helper. Current Vercel/Supabase MCP sessions connect; no new consent needed. Firebase CLI has zero accounts; other app sign-ins remain unqualified. No usable Keychain copy was verified. |
 | Zen | Nine user extensions registered and active in Gimle's main profile; Zotero Connector is the one missing laptop extension. Shared extension IDs/active states match; public-container metadata and bounded layout preferences do not. Additional laptop profiles have no name match. No workspace parity claimed; no cookie/password/session stores inspected or copied. |
