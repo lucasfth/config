@@ -51,13 +51,18 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "narHash": "sha256-DDfqtUGVq3Zdg9JjOvv0NNleNHYdGmcnColtHs8Lr8U=",
-        "path": "/Users/lucasfreytorreshanson/src/hermes-agent",
-        "type": "path"
+        "lastModified": 1797280645,
+        "narHash": "sha256-MGUi60Ul5hU16I3oiiVC5VFCMDxEjT1QVXOk+QbiEzA=",
+        "ref": "0de72482028f40966523f354b6874da4bc9e0c69",
+        "rev": "0de72482028f40966523f354b6874da4bc9e0c69",
+        "revCount": 88642,
+        "type": "git",
+        "url": "file:///Users/lucasfreytorreshanson/src/hermes-agent"
       },
       "original": {
-        "path": "/Users/lucasfreytorreshanson/src/hermes-agent",
-        "type": "path"
+        "ref": "0de72482028f40966523f354b6874da4bc9e0c69",
+        "type": "git",
+        "url": "file:///Users/lucasfreytorreshanson/src/hermes-agent"
       }
     },
     "home-manager": {
