@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Hermes v1.0.2 (peeled release tag).
-    hermes-agent.url = "github:NousResearch/hermes-agent/750c82d8c6ea29fe0d431cd71d4baef86692eb64";
+    # Hermes v1.0.4 (peeled release tag).
+    hermes-agent.url = "github:NousResearch/hermes-agent/3158e0779add50282a6fa69e16e4eb2a26a9a623";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
