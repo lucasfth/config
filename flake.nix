@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # hermes-agent: local clone at 9a8f5e4f with refreshed pnpm-deps-hash (upstream hash stale for tui rolldown@1.2.19).
-    hermes-agent.url = "path:/Users/lucasfreytorreshanson/src/hermes-agent";
+    # hermes-agent: local clone, ref-pinned to the pnpm-deps-hash fix commit (upstream hash was stale for tui rolldown@1.2.19).
+    hermes-agent.url = "git+file:///Users/lucasfreytorreshanson/src/hermes-agent?ref=0de72482028f40966523f354b6874da4bc9e0c69";
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
