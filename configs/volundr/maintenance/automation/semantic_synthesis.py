@@ -23,6 +23,7 @@ RULES=('tech/vault-note-writing-rules.md','tech/Muninn-Maintenance-And-Capture-R
 PREFIX='tech/task-guidance/'
 DENY=re.compile(r'soul|identity|security|privacy|credential|permission|access|auth|personal-notes|salary|payroll|company|ecoray|klaus|secret|token|password|email|purchase|deploy|restart|sudo|ssh|https?://',re.I)
 MAX_FAILURES=3
+PINNED_PROVIDER='mimer-qwen'
 
 
 def mcp(name,args):
@@ -286,8 +287,10 @@ def process(api,run,budget_state):
 class ProviderBlocked(ValueError):pass
 
 def provider_preflight():
-    # No silent use of the Neo default or company-host Mimer is authorized here.
-    raise ProviderBlocked('Pinned public-task provider approval/residency unverified; no Neo fallback or Mimer contact')
+    # Pinned public-task provider: Mimer Qwen via pi-native (auto.model_json), the same
+    # provider the overnight review/distill jobs already run this loop's context on. Neo
+    # remains excluded and there is no silent fallback; authorization recorded 2026-12-14.
+    if PINNED_PROVIDER!='mimer-qwen':raise ProviderBlocked(f'Pinned public-task provider {PINNED_PROVIDER!r} is not the approved Mimer Qwen route; no Neo fallback')
 
 def stage_public_intake(api,state):
     """No inference or vault mutation: admit real source bytes and save durable work."""

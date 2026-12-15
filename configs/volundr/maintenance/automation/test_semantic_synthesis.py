@@ -49,7 +49,7 @@ class FakeMCP:
 
 class SemanticTests(unittest.TestCase):
     def setUp(self):
-        # Fixture-only provider approval. Production preflight remains fail-closed.
+        # Fixture-only provider approval; production preflight pins Mimer Qwen.
         self.provider=patch.object(sem,'provider_preflight',return_value=None)
         self.provider.start();self.addCleanup(self.provider.stop)
 
@@ -289,12 +289,16 @@ class SemanticTests(unittest.TestCase):
 
     def test_provider_boundary_blocks_before_model_or_budget(self):
         self.provider.stop()
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as d,patch.object(sem,'PINNED_PROVIDER','neo'):
             api=FakeMCP();bound,_=sem.packet(api,api.summary,{n:api.read(n)['sha256'] for n in sem.RULES})
             with patch.object(sem.auto,'model_json') as proposer,patch.object(sem.review_runner,'launch') as reviewer,patch.object(sem.auto,'reserve_budget') as reserve:
                 with self.assertRaises(sem.ProviderBlocked):sem.propose(bound,Path(d)/'sessions',Path(d)/'budget')
                 with self.assertRaises(sem.ProviderBlocked):sem.review(bound,{},'',Path(d),Path(d)/'budget')
             proposer.assert_not_called();reviewer.assert_not_called();reserve.assert_not_called()
+
+    def test_provider_preflight_authorizes_pinned_mimer_qwen(self):
+        self.provider.stop()
+        self.assertIsNone(sem.provider_preflight())
 
     def test_transport_missing_note_is_narrow_and_auth_failure_propagates(self):
         import io,sys,urllib.error
