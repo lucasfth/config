@@ -39,7 +39,7 @@
               fetchPnpmDeps = attrs:
                 pkgs.fetchPnpmDeps (attrs
                   // {
-                    hash = "sha256-JjhpuDOffY/o5e2OHZ+xDc+7iraatFwXgu2VTdT/rFw=";
+                    hash = "sha256-WaPtqbaaUfiEnl3hZYU+8PjNkOB5pxhKbM6TLaU+YOQ=";
                   });
             }
             // lib.optionalAttrs (toString path == "${hermes-agent}/nix/desktop.nix") {
