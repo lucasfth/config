@@ -24,6 +24,7 @@
       "fileicon"
       "findutils"
       "firebase-cli"
+      "fswatch" # event-driven state.db watching for the hermes-atoll notch monitor
       "gradle@7"
       "gum" # Optional styled Repolicense menus and detail pager
       "mas" # Mac App Store CLI

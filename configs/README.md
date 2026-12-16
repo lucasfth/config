@@ -18,6 +18,7 @@ One directory per application, including single-file configurations. Source file
 | `zed/` | Store-backed `~/.config/zed/settings.json` |
 | `swiftbar/` | Plugin source scripts; this repository does not declare their installation directory |
 | `pi/` | Canonical native Pi sources and lockfile; `scripts/pi-native` generates a private runtime profile. Shell aliases are live-linked; no Nix activation is required. |
+| [`atoll/`](atoll/README.md) | Integration docs and example extensions for the Atoll notch app (homebrew-cask core cask + the hermes-atoll Hermes plugin); no store-backed files |
 
 ## Editing and applying
 

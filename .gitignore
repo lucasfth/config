@@ -79,6 +79,9 @@ __pycache__/
 /configs/pi/.npm/
 /configs/pi/.cache/
 /configs/pi/coverage/
+
+# Atoll extensions: npm dependencies are installed locally, not tracked.
+/configs/atoll/extensions/*/node_modules/
 # Agent-of-empires (deleted — blanket ignore if recreated)
 /.agent-of-empires/
 

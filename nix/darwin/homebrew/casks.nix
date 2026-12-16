@@ -6,7 +6,7 @@
   ...
 }: let
   excluded = {
-    gimle = ["betterdisplay" "displaylink" "TheBoredTeam/boring-notch/boring-notch"];
+    gimle = ["betterdisplay" "displaylink" "atoll"];
     lucas-macbook-pro = ["bitwarden" "codexbar" "discord" "herdr-app" "signal"];
   };
 in {
@@ -65,7 +65,7 @@ in {
       "tigervnc"
       "wave"
       "yaak"
-      "TheBoredTeam/boring-notch/boring-notch" # notch widget; unsigned, tap strips quarantine
+      "atoll" # smart notch: Hermes + Spotify integration; notarized, Sparkle auto-updates; replaces Boring Notch
     ]
     ++ lib.optionals (hostname == "lucas-macbook-pro") ["driceroland/tap/search" "openlogi"];
 }
