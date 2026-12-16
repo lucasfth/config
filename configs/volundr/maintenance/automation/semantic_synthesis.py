@@ -321,6 +321,30 @@ def cycle(*,api=mcp,state=STATE,budget_state=auto.STATE,names=None):
             if result is not None:result['capped_runs']=held;save(state/'latest.json',result);return result
             if json.loads((run/'receipt.json').read_text()).get('state')=='failure-cap-reached':held+=1
         inventory=registered_names() if names is None else names
+        # Consume durable public-intake work staged while the provider was blocked.
+        # Staged bytes drift (rules and index ancestors move), so re-derive each source's
+        # packet from current vault state; duplicate re-stagings of one source collapse,
+        # and at most one source is filed per cycle. A target already registered is done.
+        intake=state/'intake'
+        if intake.exists():
+            filed=set(inventory);seen=set()
+            for staged in sorted(intake.iterdir()):
+                packet_path=staged/'packet.json'
+                if not packet_path.exists():continue
+                try:bound=json.loads(packet_path.read_text())
+                except (json.JSONDecodeError,UnicodeDecodeError):continue
+                source=bound.get('sources',[{}])[0].get('filename')
+                target=bound.get('base',{}).get('filename')
+                if not source or not target or target in filed or source in seen:continue
+                seen.add(source)
+                try:fresh=intake_packet(api,source,rules)
+                except ValueError:continue
+                if fresh is None:continue
+                run=runs/sha(json.dumps(fresh,sort_keys=True).encode())
+                if run.exists():continue
+                run.mkdir();save(run/'packet.json',fresh)
+                result=process(api,run,budget_state)
+                if result is not None:save(state/'latest.json',result);return result
         excluded=0
         for name in inventory:
             if not eligible_path(name):excluded+=1;continue

@@ -287,6 +287,44 @@ class SemanticTests(unittest.TestCase):
             self.assertEqual(packet['admission']['kind'],'verified-public-origin')
             self.assertFalse(any(n in ('vault_write','vault_file_note') for n,a in api.calls))
 
+    def test_cycle_consumes_staged_public_intake_and_files_the_note(self):
+        import public_intake
+        with tempfile.TemporaryDirectory() as d:
+            api=FakeMCP()
+            source='archives/2026-06-10-commit-mono-neutral-programming-typeface.md'
+            target=public_intake.target(source)
+            api.notes[source]=('---\ntitle: Commit Mono\ntype: reference\ntags: []\n---\n'
+                '#archived #web #reference #font\n**URL:** [https://commitmono.com/](https://commitmono.com/)\n'
+                '## Summary\nA monospace editor font.\n### Recommended Settings\n'
+                'Weight 400 for dark mode, 450 for light mode.\n## Source\n\n'
+                'Full content scraped from https://commitmono.com/')
+            api.notes.update({'tech/learning/_INDEX.md':'Fixture index.\n',
+                'tech/_INDEX.md':'[[tech/learning/_INDEX]]\n','_INDEX.md':'[[tech/_INDEX]]\n'})
+            api.summary=target;api.source=source
+            def fixture(name,args):
+                if name=='vault_list':return {'files':[source]}
+                if name=='vault_read' and args['filename']==target and target not in api.notes:return {'error':'File not found'}
+                if name=='vault_file_note':
+                    api.notes[args['filename']]=args['content']
+                    api.notes['tech/learning/_INDEX.md']+='\n'+args['index_entry']+'\n'
+                    return {'status':'complete','updatesIndex':True,'sha256':sem.sha(args['content'].encode())}
+                return api(name,args)
+            state=Path(d)/'semantic'
+            self.assertEqual(sem.stage_public_intake(fixture,state)['state'],'provider-blocked')
+            choice={'decision':'append','addition':'Weight 400 for dark mode, 450 for light mode.',
+                'source':source,'quote':'Weight 400 for dark mode, 450 for light mode.'}
+            with patch.object(sem,'propose',return_value=choice), \
+                patch.object(sem.review_runner,'launch',return_value=SimpleNamespace(pid=430,returncode=0,stdout='MUNINN_REVIEW_VERDICT=APPROVE\n',stderr='')):
+                result=sem.cycle(api=fixture,state=state,budget_state=Path(d)/'budget',names=[])
+            self.assertEqual(result['state'],'applied')
+            self.assertIn(target,api.notes)
+            self.assertTrue(result['registered'])
+            # A second cycle must not replay the filed source; the intake stays durable but idle.
+            with patch.object(sem,'propose',side_effect=AssertionError('no replay')), \
+                patch.object(sem.review_runner,'launch',side_effect=AssertionError('no replay')):
+                again=sem.cycle(api=fixture,state=state,budget_state=Path(d)/'budget',names=[])
+            self.assertEqual(again['state'],'idle')
+
     def test_provider_boundary_blocks_before_model_or_budget(self):
         self.provider.stop()
         with tempfile.TemporaryDirectory() as d,patch.object(sem,'PINNED_PROVIDER','neo'):
