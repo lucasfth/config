@@ -207,7 +207,7 @@ def apply(api,bound,choice,content,run):
         if current=='missing':
             save(intent,expected)
             result=api('vault_file_note',args);save(run/'file-receipt.json',result)
-            if result.get('status')!='complete' or result.get('updatesIndex') is not True:raise ValueError('Canonical filing pending')
+            if result.get('filing')!='complete':raise ValueError('Canonical filing pending')
         saved_index=read(api,index['filename'])
         if args['index_entry'] not in saved_index['content']:raise ValueError('Canonical sibling filing missing')
         for ancestor,digest_before in bound['ancestors'].items():

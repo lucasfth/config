@@ -307,7 +307,7 @@ class SemanticTests(unittest.TestCase):
                 if name=='vault_file_note':
                     api.notes[args['filename']]=args['content']
                     api.notes['tech/learning/_INDEX.md']+='\n'+args['index_entry']+'\n'
-                    return {'status':'complete','updatesIndex':True,'sha256':sem.sha(args['content'].encode())}
+                    return {'transaction_id':'f'*32,'filing':'complete','conflict_checked':True,'mutated':True,'payload_retained':False,'status':'success','current_state':'verified','note_revision':sem.sha(args['content'].encode()),'index_revision':sem.sha(api.notes['tech/learning/_INDEX.md'].encode())}
                 return api(name,args)
             state=Path(d)/'semantic'
             self.assertEqual(sem.stage_public_intake(fixture,state)['state'],'provider-blocked')
