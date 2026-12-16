@@ -18,6 +18,7 @@
  * Env:  LOKI_CONSOLE_SSH_HOST  (default: gimle)
  *       LOKI_CONSOLE_PORT      (default: 39291)
  *       LOKI_CONSOLE_TOKEN     (default: random per start; gates /state and /send)
+ *       LOKI_CONSOLE_SESSION_ID (default: 20261027_095435_684751 — pinned Gimle session)
  *       ATOLL_BUNDLE_ID        (default: dev.hima.notch-plugins — already authorized)
  */
 'use strict';
@@ -139,7 +140,8 @@ function sshLocal(args, { timeoutMs = 15000 } = {}) {
 }
 
 // ── state polling (read-only ssh sqlite) ─────────────────────────────────────
-const STATE_SQL = fs.readFileSync(STATE_SQL_PATH, 'utf8');
+const SESSION_ID = process.env.LOKI_CONSOLE_SESSION_ID || '20261027_095435_684751';
+const STATE_SQL = fs.readFileSync(STATE_SQL_PATH, 'utf8').replaceAll('__SESSION_ID__', SESSION_ID);
 
 async function pollState() {
   const prevTitle = state.session ? (state.session.title || '(untitled)') : null;
