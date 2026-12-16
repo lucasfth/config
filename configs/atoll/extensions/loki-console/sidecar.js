@@ -32,8 +32,10 @@ const fs = require('node:fs');
 const {
   AtollClient,
   createNotchExperience,
+  createLiveActivity,
   AtollLiveActivityPriority,
   createColor,
+  symbolIcon,
 } = require('@ebullioscopic/atoll-js');
 
 // ── configuration ────────────────────────────────────────────────────────────
@@ -41,6 +43,7 @@ const SSH_HOST = process.env.LOKI_CONSOLE_SSH_HOST || 'gimle';
 const PORT = Number(process.env.LOKI_CONSOLE_PORT || 39291);
 const BUNDLE_ID = process.env.ATOLL_BUNDLE_ID || 'dev.hima.notch-plugins';
 const EXPERIENCE_ID = 'dk.loki-console.tab.v1';
+const ACTIVITY_ID = 'dk.loki-console.activity.v1';
 const STATE_SQL_PATH = path.join(__dirname, 'state-query.sql');
 const POLL_MS = 4000;
 const JOB_POLL_MS = 2500;
@@ -139,6 +142,7 @@ function sshLocal(args, { timeoutMs = 15000 } = {}) {
 const STATE_SQL = fs.readFileSync(STATE_SQL_PATH, 'utf8');
 
 async function pollState() {
+  const prevTitle = state.session ? (state.session.title || '(untitled)') : null;
   const res = await sshRunStdin('sqlite3 -readonly ~/loki-data/live/hermes/state.db', STATE_SQL);
   if (res.code !== 0 || !res.stdout.trim()) {
     state.gimleReachable = false;
@@ -167,6 +171,8 @@ async function pollState() {
     fetchedAt: Number(parsed.now) || Math.floor(Date.now() / 1000),
     lastError: null,
   };
+  const newTitle = state.session ? (state.session.title || '(untitled)') : null;
+  if (newTitle !== prevTitle && atollConnected) presentActivity().catch(() => {});
 }
 
 // ── gateway API layer (send path) ────────────────────────────────────────────
@@ -609,13 +615,50 @@ async function present() {
   }
 }
 
+function buildActivity() {
+  const s = state.session;
+  return createLiveActivity({
+    id: ACTIVITY_ID,
+    title: 'Loki',
+    subtitle: s ? (s.title || '(untitled)') : 'connecting\u2026',
+    leadingIcon: symbolIcon('bubble.left.and.bubble.right', 20),
+    priority: AtollLiveActivityPriority.High,
+    accentColor: createColor(0.31, 0.85, 0.77, 1),
+    // Ride the music wing when Spotifast plays so the closed notch keeps the
+    // Loki indicator visible instead of compressing it (matches hermes-atoll).
+    allowsMusicCoexistence: true,
+  });
+}
+
+let activityPresented = false;
+
+async function presentActivity() {
+  const desc = buildActivity();
+  if (activityPresented) {
+    try {
+      await client.updateLiveActivity(desc);
+      log('updated loki-console activity');
+      return;
+    } catch (e) {
+      // Activity lost (e.g. Atoll restart) — fall through to a fresh present.
+    }
+  }
+  try {
+    await client.presentLiveActivity(desc);
+    activityPresented = true;
+    log('presented loki-console activity');
+  } catch (e) {
+    log('activity present failed:', e && e.message);
+  }
+}
+
 client.on('connected', async () => {
   atollConnected = true;
   log('connected to Atoll');
   try {
     const ok = await client.requestAuthorization();
     log('authorized:', ok);
-    await present();
+    await presentActivity();
   } catch (e) {
     log('post-connect error:', e && e.message);
   }
@@ -628,7 +671,7 @@ server.listen(PORT, '127.0.0.1', () => log(`loki-console http on 127.0.0.1:${POR
 setInterval(() => { pollState().catch((e) => log('poll error:', e && e.message)); }, POLL_MS);
 setInterval(() => { pollJob().catch((e) => log('job poll error:', e && e.message)); }, JOB_POLL_MS);
 setInterval(() => { ensureApi().catch(() => {}); }, API_CYCLE_MS);
-setInterval(() => { if (atollConnected) present(); }, REPRESHENT_MS);
+setInterval(() => { if (atollConnected) presentActivity(); }, REPRESHENT_MS);
 // reconnect watchdog (the SDK gives up after a few attempts)
 setInterval(() => {
   if (!atollConnected) {

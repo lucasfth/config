@@ -27,6 +27,19 @@ activation (`brew bundle cleanup`).
   that picks up Spotifast, the same mechanism Boring Notch used. No per-app
   Spotify controller is required.
 
+### DisplayLink (external monitors)
+
+`showRecordingIndicator = false` in `com.Ebullioscopic.Atoll` defaults. DisplayLink
+Manager captures the screen continuously to drive two external QHD monitors;
+Atoll's `CGSIsScreenWatcherPresent()` detection treats that ambient capture as
+screen recording — the notch shows a recording badge and the recording HUD
+hijacks the notch expansion (stop-button UI), so normal features are unusable.
+Atoll cannot distinguish it from a real recording (system-wide flag; DisplayLink
+is not a frontmost sharing app), so hiding the indicator is the fix. Trade-off:
+real recordings (QuickTime/OBS) get no notch indicator either. The macOS
+"DisplayLink Manager is capturing your screen" notification and the menu-bar
+pill/dot are inherent to DisplayLink and unaffected by this setting.
+
 ## Managing Hermes plugins on the nix-packaged agent
 
 The nix hermes-agent store ships no `uv.lock`, so plugin install/enable through
