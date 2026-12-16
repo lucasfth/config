@@ -591,13 +591,13 @@ function buildExperience() {
     tab: {
       title: 'Loki',
       iconSymbolName: 'bubble.left.and.bubble.right',
-      preferredHeight: 360,
+      preferredHeight: 320, // was 360 — oversized panel clipped the composer
       sections: [],
       allowWebInteraction: true,
       contentLayout: 'contentOnly',
       webContent: {
         html: buildHtml(),
-        preferredHeight: 340,
+        preferredHeight: 300, // was 340 — 340 overflowed the expanded notch and cut off the composer
         isTransparent: false,
         allowLocalhostRequests: true,
         allowRemoteRequests: false,
