@@ -658,6 +658,7 @@ client.on('connected', async () => {
   try {
     const ok = await client.requestAuthorization();
     log('authorized:', ok);
+    await present();
     await presentActivity();
   } catch (e) {
     log('post-connect error:', e && e.message);
@@ -671,7 +672,7 @@ server.listen(PORT, '127.0.0.1', () => log(`loki-console http on 127.0.0.1:${POR
 setInterval(() => { pollState().catch((e) => log('poll error:', e && e.message)); }, POLL_MS);
 setInterval(() => { pollJob().catch((e) => log('job poll error:', e && e.message)); }, JOB_POLL_MS);
 setInterval(() => { ensureApi().catch(() => {}); }, API_CYCLE_MS);
-setInterval(() => { if (atollConnected) presentActivity(); }, REPRESHENT_MS);
+setInterval(() => { if (atollConnected) { present(); presentActivity(); } }, REPRESHENT_MS);
 // reconnect watchdog (the SDK gives up after a few attempts)
 setInterval(() => {
   if (!atollConnected) {

@@ -28,6 +28,8 @@
     <string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key>
     <string>/Users/lucasfreytorreshanson</string>
+    <key>LOKI_CONSOLE_TOKEN</key>
+    <string>1f95a56971dc65c153c390a063bacd8b</string>
   </dict>
   <key>StandardOutPath</key>
   <string>/Users/lucasfreytorreshanson/.hermes/logs/notch/loki-console.log</string>
