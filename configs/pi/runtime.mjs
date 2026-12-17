@@ -254,7 +254,7 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     const splash = ['18789', '18891'].includes(url.port) && /^\/v1\/?$/.test(url.pathname) && !url.search && !url.hash;
     providers.gimle = { baseUrl: url.href.replace(/\/$/, ''), api: 'openai-completions', apiKey: `!cat ${keyFile}`,
       models: [{ id: 'qwen4-35b-a3b', name: splash ? 'Gimle Qwen4 35B A3B (4-bit MLX + DFlash2)' : 'Gimle Qwen4 35B A3B (GGUF)', reasoning: false, input: ['text'],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: splash ? 262144 : 131072, maxTokens: 4096,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: splash ? 262144 : 131072, maxTokens: 16384,
         compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } }] };
   } else if (providers.gimle?.models) {
     providers.gimle = { ...providers.gimle, models: providers.gimle.models.filter(model => model.id !== 'qwen3.5-9b-4bit') };

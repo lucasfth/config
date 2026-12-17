@@ -42,7 +42,7 @@ BUILTIN = {
     'repo': 'mlx-community/Qwen3.5-9B-4bit',
     'revision': '8b2b98c00a6b4d291155e4890773ca8f769aee53',
     'context': 139264,
-    'max_output': 4096,
+    'max_output': 16384,
     'memory_limit': 14_000_000_000,
     'prompt_cache_bytes': 2_500_000_000,
     'guard_target': 14_000_000_000,
@@ -75,7 +75,7 @@ GGUF_SHARDS[QWEN4_Q5_ID] = QWEN4_Q5_SHARDS
 WORKER_PORT = 18790
 
 INT_FIELDS = (('context', 4096, 139264),
-              ('max_output', 1, 8192),
+              ('max_output', 1, 16384),
               ('memory_limit', 4_000_000_000, GUARD_MAX),
               ('prompt_cache_bytes', 100_000_000, 8_000_000_000),
               ('guard_target', 1_000_000_000, GUARD_MAX),

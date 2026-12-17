@@ -45,7 +45,7 @@ def apply_swap_state(root):
     state.pop('model_id', None)
     MODEL_ID = model_id
     CONTEXT = value('context', CONTEXT, int, 4096, 139264)
-    MAX_OUTPUT = value('max_output', MAX_OUTPUT, int, 1, 8192)
+    MAX_OUTPUT = value('max_output', MAX_OUTPUT, int, 1, 16384)
     MEMORY_LIMIT = value('memory_limit', MEMORY_LIMIT, int, 4_000_000_000, 31_000_000_000)
     PROMPT_CACHE_BYTES = value('prompt_cache_bytes', PROMPT_CACHE_BYTES, int, 100_000_000, 8_000_000_000)
     if 'revision' in state:
