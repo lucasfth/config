@@ -22,6 +22,37 @@
       (callPackage ../../../configs/open-design/package.nix {})
     ]
     ++ lib.optionals (stdenv.hostPlatform.isDarwin && stdenv.hostPlatform.isAarch64 && hostname == "lucas-macbook-pro") [
+      (stdenvNoCC.mkDerivation {
+        pname = "freefall";
+        version = "0.3.0";
+        src = fetchurl {
+          url = "https://github.com/walidboulanouar/freefall/releases/download/v0.3.0/Freefall-macOS.dmg";
+          hash = "sha256-KobFgcVeltei4/y8/xNoCHNP4m5TmMU2SCbdqv5qepc=";
+        };
+        # freefall's DMG is APFS + ULMO (LZMA); undmg only handles HFS+, so mount
+        # with hdiutil instead. __noChroot lets the build perform the mount.
+        __noChroot = true;
+        dontUnpack = true;
+        dontBuild = true;
+        # Ad-hoc signed (no Apple Developer ID); dontFixup keeps the bundle intact.
+        dontFixup = true;
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/Applications"
+          mnt="$(mktemp -d)"
+          /usr/bin/hdiutil attach "$src" -mountroot "$mnt" -nobrowse -readonly >/dev/null
+          vol="$(find "$mnt" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+          cp -R "$vol/Freefall.app" "$out/Applications/"
+          /usr/bin/hdiutil detach "$vol" >/dev/null 2>&1 || true
+          rm -rf "$mnt"
+          runHook postInstall
+        '';
+        meta = {
+          description = "Voice + screen agent for macOS - open-source Skydive alternative";
+          homepage = "https://freefall.run";
+          platforms = ["aarch64-darwin"];
+        };
+      })
       # Desktop package only: do not import upstream's gateway/service module.
       # Upstream ships only bin/hermes-desktop on Darwin, which runs a bare Electron
       # with no app bundle; window managers such as AeroSpace then ignore it.
