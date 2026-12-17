@@ -97,6 +97,23 @@ test('brand-new files are reviewed as additions and oversized deltas are chunked
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('deleted tracked files are reviewed as removals instead of failing closed', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'auto-review-delete-'));
+  try {
+    initRepo(root);
+    await writeFile(path.join(root, 'gone.txt'), 'removed content\n');
+    execFileSync('git', ['add', 'gone.txt'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'add gone'], { cwd: root });
+    const before = await stableWorkspaceSnapshot(root, true);
+    await rm(path.join(root, 'gone.txt'));
+    const after = await stableWorkspaceSnapshot(root);
+    const delta = workspaceDelta(before, after);
+    assert.ok(delta, 'a deletion must produce a reviewable delta instead of failing closed');
+    assert.ok(delta!.includes('gone.txt'), 'the deleted file must be identified by name');
+    assert.match(delta!, /-removed content/, 'the removed baseline content must be shown as deleted');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a single oversized patch line is split so no chunk exceeds the cap', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'auto-review-longline-'));
   try {

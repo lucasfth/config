@@ -140,7 +140,14 @@ export function workspaceDeltaChunks(before: Snapshot, after: Snapshot): string[
     // a brand-new file's whole content is the task's change, so review it as an addition.
     if (!before.tracked.has(name) && before.files.has(name)) throw new Error(`file ${name} was untracked at baseline; task-only changes cannot be proven; review incomplete`);
     if (before.dirty.has(name)) throw new Error(`file ${name} already had pre-task changes; task-only hunks cannot be proven; review incomplete`);
-    if (!newFile) throw new Error(`deleted file ${name} cannot be safely reviewed; review incomplete`);
+    if (!newFile) {
+      // Deletion: review the removal by diffing the clean baseline content against empty.
+      if (oldFile?.overFileLimit) throw oversizedFile(name);
+      const removed = oldFile?.content;
+      if (typeof removed !== 'string') throw new Error(`clean baseline content unavailable for ${name}; review incomplete`);
+      filePatches.push(createPatch(name, removed, '', '', '', { context: 0 }));
+      continue;
+    }
     if (oldFile?.overFileLimit || newFile.overFileLimit) throw oversizedFile(name);
     if (before.tracked.has(name) && !oldFile?.content) throw new Error(`clean baseline content unavailable for ${name}; review incomplete`);
     const oldContent = oldFile?.content ?? '';
