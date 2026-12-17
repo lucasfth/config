@@ -44,7 +44,7 @@
   # ── macOS app visibility: copyApps, not linkApps ──
   # linkApps (home-manager's default below stateVersion 25.11) *symlinks*
   # home.packages apps into ~/Applications/Home Manager Apps; Spotlight can't
-  # index symlinks, so installed apps (freefall, hermes, ...) stay invisible.
+  # index symlinks, so installed apps (hermes, swiftbar, ...) stay invisible.
   # copyApps copies real bundles instead -> Spotlight/Launchpad-visible.
   # Gated to darwin; freyr (NixOS/Linux) leaves these options inert.
   targets.darwin.copyApps.enable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin true;
