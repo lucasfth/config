@@ -253,9 +253,14 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     // The local listener and the SSH forward expose the same Gimle service.
     const splash = ['18789', '18891'].includes(url.port) && /^\/v1\/?$/.test(url.pathname) && !url.search && !url.hash;
     providers.gimle = { baseUrl: url.href.replace(/\/$/, ''), api: 'openai-completions', apiKey: `!cat ${keyFile}`,
-      models: [{ id: 'qwen4-35b-a3b', name: splash ? 'Gimle Qwen4 35B A3B (4-bit MLX + DFlash2)' : 'Gimle Qwen4 35B A3B (GGUF)', reasoning: false, input: ['text'],
+      models: [{ id: 'qwen4-35b-a3b', name: splash ? 'Gimle Qwen4 35B A3B (4-bit MLX + DFlash2)' : 'Gimle Qwen4 35B A3B (GGUF)', reasoning: true, input: ['text'],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: splash ? 262144 : 131072, maxTokens: 16384,
-        compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: 'max_tokens' } }] };
+        // The splash engine thinks by default and reasoning tokens count against max_tokens;
+        // without a wire-level control, reasoning alone can consume the whole output budget
+        // (reasoning-only turn-ends, zero writes). Map levels to reasoning_effort values the
+        // server accepts (verified 2026-12-17: none -> 0 reasoning tokens, low -> ~3).
+        thinkingLevelMap: { off: 'none', minimal: 'minimal', low: 'low', medium: 'medium', high: 'high' },
+        compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true, maxTokensField: 'max_tokens' } }] };
   } else if (providers.gimle?.models) {
     providers.gimle = { ...providers.gimle, models: providers.gimle.models.filter(model => model.id !== 'qwen3.5-9b-4bit') };
   }
