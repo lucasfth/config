@@ -41,6 +41,15 @@
     stateVersion = lib.mkForce stateVersion;
   };
 
+  # ── macOS app visibility: copyApps, not linkApps ──
+  # linkApps (home-manager's default below stateVersion 25.11) *symlinks*
+  # home.packages apps into ~/Applications/Home Manager Apps; Spotlight can't
+  # index symlinks, so installed apps (freefall, hermes, ...) stay invisible.
+  # copyApps copies real bundles instead -> Spotlight/Launchpad-visible.
+  # Gated to darwin; freyr (NixOS/Linux) leaves these options inert.
+  targets.darwin.copyApps.enable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin true;
+  targets.darwin.linkApps.enable = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin false;
+
   # ── Fix ~/.nix-profile link (nix-darwin: new nix CLI vs home-manager mismatch) ──
   home.activation.linkNixProfile = lib.hm.dag.entryAfter ["linkGeneration"] (
     if pkgs.stdenv.hostPlatform.isDarwin
