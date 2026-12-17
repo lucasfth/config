@@ -243,11 +243,16 @@ For live MCP status, run `node launch.mjs mcp list --json` (put `mcp` first; a l
 
 Muninn requires `export MUNINN_MCP_TOKEN='…'` in the gitignored `~/config/nix_secrets`. The launcher and Muninn extension fill a missing token from a literal assignment in that file; an existing environment value wins. They never execute the secrets file or import other variables, and refuse foreign ownership or group/other-writable files. Runtime preparation retains `Authorization: Bearer ${MUNINN_MCP_TOKEN}` placeholders without storing tokens or replacing explicit headers. For an already-running session missing the variable, run `/reload`, then `/mcp` → Muninn → Reconnect; a new launch also picks it up. If the assignment uses shell expansion rather than a literal, source the file in the parent terminal and run `pi --continue`. No Nix rebuild is needed. Missing-env recovery was verified with the token absent from the launching environment and a real authenticated Muninn `tools/call`; current UI connection state still needs reconnect verification.
 
-Fresh hosts do not need a legacy OMP runtime: `MUNINN_MCP_URL` and
-`COMPANY_LIBRARY_MCP_URL` seed missing MCP entries from the private environment.
-Generated headers reference `MUNINN_MCP_TOKEN` and `COMPANY_LIBRARY_MCP_TOKEN`
+Fresh hosts do not need a legacy OMP runtime: `MUNINN_MCP_URL`,
+`COMPANY_LIBRARY_MCP_URL` and `COMPANY_BRAIN_VERA_MCP_URL` seed missing MCP
+entries from the private environment. Generated headers reference
+`MUNINN_MCP_TOKEN`, `COMPANY_LIBRARY_MCP_TOKEN` and `COMPANY_BRAIN_VERA_MCP_TOKEN`
 without writing token values. Existing server entries and explicit authorization
-headers remain authoritative. Gimle's shared SSH alias generation remains gated
+headers remain authoritative. The Vera company brain token is provisioned in
+Bitwarden Secrets Manager (bws project `agents`) as `COMPANY_BRAIN_VERA_ADMIN_TOKEN`
+and copied into the gitignored `~/config/nix_secrets` as
+`COMPANY_BRAIN_VERA_MCP_TOKEN`; the bws project is the canonical key location.
+Gimle's shared SSH alias generation remains gated
 pending separate approval of the host inventory and authentication setup.
 
 Vercel persistence repair (2026-10-19): the live credential file survived restarts, but its token had only `openid` scope, expired after one hour, and contained no refresh token. Vercel's resource metadata advertises only `openid`; its authorization server also supports `offline_access`. `runtime.mjs` now defaults the standard Vercel endpoint to `oauth.scope: "openid offline_access"`, preserving explicit scopes, callback settings, custom endpoints and the OAuth credential file. A regression checks repeated profile generation and byte-for-byte credential preservation. Start Pi through the launcher again to generate the updated config, then run `/mcp login vercel` and approve consent once. Real issuance/persistence of a refresh token and successful renewal after expiration remain **unverified until that sign-in**; passing config tests does not establish a working live refresh.

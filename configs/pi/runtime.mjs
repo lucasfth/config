@@ -276,6 +276,11 @@ export async function prepareRuntime({ agentDir, env = process.env, fetchModels 
     mcpServers.company_library = { url: env.COMPANY_LIBRARY_MCP_URL,
       headers: { Authorization: 'Bearer ${COMPANY_LIBRARY_MCP_TOKEN}' } };
   }
+  // Vera company brain (company-brain on Freyr): private endpoint + token from env.
+  if (!mcpServers.vera_company_brain && env.COMPANY_BRAIN_VERA_MCP_URL) {
+    mcpServers.vera_company_brain = { url: env.COMPANY_BRAIN_VERA_MCP_URL,
+      headers: { Authorization: 'Bearer ${COMPANY_BRAIN_VERA_MCP_TOKEN}' } };
+  }
   const muninn = mcpServers.muninn;
   if (muninn?.url && !Object.keys(muninn.headers ?? {}).some(name => name.toLowerCase() === 'authorization')) {
     mcpServers.muninn = { ...muninn, headers: { ...muninn.headers, Authorization: 'Bearer ${MUNINN_MCP_TOKEN}' } };

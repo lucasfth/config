@@ -270,7 +270,8 @@ test('fresh hosts configure private MCP endpoints from environment without copyi
   try {
     const env = { ...process.env, NEO_PROXY_URL: 'https://proxy.invalid',
       MUNINN_MCP_URL: 'http://127.0.0.1:8765/mcp', MUNINN_MCP_TOKEN: 'synthetic-vault-secret',
-      COMPANY_LIBRARY_MCP_URL: 'https://library.invalid/mcp', COMPANY_LIBRARY_MCP_TOKEN: 'synthetic-library-secret' };
+      COMPANY_LIBRARY_MCP_URL: 'https://library.invalid/mcp', COMPANY_LIBRARY_MCP_TOKEN: 'synthetic-library-secret',
+      COMPANY_BRAIN_VERA_MCP_URL: 'https://brain.invalid/mcp', COMPANY_BRAIN_VERA_MCP_TOKEN: 'synthetic-vera-secret' };
     await prepareRuntime({ agentDir: dir, env, ompDir: path.join(dir, 'absent') });
     const text = await readFile(path.join(dir, 'mcp.json'), 'utf8');
     const { mcpServers } = JSON.parse(text);
@@ -278,7 +279,9 @@ test('fresh hosts configure private MCP endpoints from environment without copyi
     assert.equal(mcpServers.muninn.headers.Authorization, 'Bearer ${MUNINN_MCP_TOKEN}');
     assert.equal(mcpServers.company_library.url, env.COMPANY_LIBRARY_MCP_URL);
     assert.equal(mcpServers.company_library.headers.Authorization, 'Bearer ${COMPANY_LIBRARY_MCP_TOKEN}');
-    assert.ok(!text.includes('synthetic-vault-secret') && !text.includes('synthetic-library-secret'));
+    assert.equal(mcpServers.vera_company_brain.url, env.COMPANY_BRAIN_VERA_MCP_URL);
+    assert.equal(mcpServers.vera_company_brain.headers.Authorization, 'Bearer ${COMPANY_BRAIN_VERA_MCP_TOKEN}');
+    assert.ok(!text.includes('synthetic-vault-secret') && !text.includes('synthetic-library-secret') && !text.includes('synthetic-vera-secret'));
     mcpServers.muninn.url = 'https://custom.invalid/mcp';
     await writeFile(path.join(dir, 'mcp.json'), JSON.stringify({ mcpServers }));
     await prepareRuntime({ agentDir: dir, env, ompDir: path.join(dir, 'absent') });
@@ -336,8 +339,8 @@ test('the Gimle endpoint advertises Splash through local and SSH client config w
       ['qwen4-35b-a3b', 262144],
     ]);
     assert.match(providers.gimle.models[0].name, /4-bit MLX \+ DFlash2/);
-    assert.equal(providers.gimle.models[0].reasoning, false);
-    assert.equal(providers.gimle.models[0].maxTokens, 4096);
+    assert.equal(providers.gimle.models[0].reasoning, true);
+    assert.equal(providers.gimle.models[0].maxTokens, 16384);
     assert.equal(providers.gimle.apiKey, '!cat /private/gimle-key');
     const sourceRoles = JSON.parse(await readFile(path.join(sourceDir, 'roles.json'), 'utf8'));
     assert.deepEqual(roles.default, sourceRoles.default);
