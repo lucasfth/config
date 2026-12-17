@@ -63,39 +63,6 @@ rebuild — re-run the locator after activation. Node dependencies declared by a
 plugin (`package.json`) are skipped by the installer; run `npm install` inside
 the plugin directory afterwards.
 
-## Loki Console extension (notch ↔ Gimle Loki)
-
-`extensions/loki-console/` is the working extension: it shows the current
-(non-cron) Loki session from Gimle's `~/loki-data/live/hermes/state.db` in a
-notch tab and sends messages back through the Gimle gateway's HTTP session API.
-
-- **Read path:** SSH (`gimle`) + `sqlite3 -readonly` polling every 4 s —
-  read-only, never creates turns.
-- **Send path:** POST to the sidecar's localhost API → the gateway's own
-  session REST API (`POST /api/sessions/{id}/chat`, one synchronous turn)
-  over an SSH-forwarded loopback `127.0.0.1:18642` → Gimle `127.0.0.1:8642`,
-  bearer `API_SERVER_KEY` fetched from Gimle's `~/.hermes/.env` at startup
-  (held in memory, never logged). One turn at a time; a client-side timeout
-  reports "may still complete" and never double-sends. If the API is
-  unreachable (e.g. the documented silent socket death), sends fall back to
-  the detached `hermes -r <id> chat -Q -q` CLI job over SSH (15-minute cap,
-  liveness re-checked on transport errors). `/send` accepts an optional
-  `sessionId` override (verification, future session pickers); the default
-  target is the live current session.
-- **Security:** the sidecar binds 127.0.0.1:39291. `/state` and `/send`
-  require a per-startup token (logged once; override `LOKI_CONSOLE_TOKEN`)
-  that exists only in the presented webview HTML, so a localhost website
-  cannot read session state or inject prompts. `/health` stays open.
-- **Install:** `npm install` in the extension directory; copy
-  `dk.loki-console.plist` to `~/Library/LaunchAgents/`; `launchctl bootstrap
-  gui/$(id -u) ~/Library/LaunchAgents/dk.loki-console.plist`. Logs:
-  `~/.hermes/logs/notch/loki-console.{log,error.log}`.
-- **Known boundaries:** the SSH fallback path can stall behind a desktop
-  lease on a session the Desktop is actively using (observed 2026-12-16);
-  the HTTP path goes through the gateway like Desktop/Conduit and spawns no
-  CLI. A sidecar restart loses in-memory job state — the reply still lands
-  in the session and appears via the state poll.
-
 ## Adding extensions
 
 Atoll extensions are scripts. Two supported routes:
