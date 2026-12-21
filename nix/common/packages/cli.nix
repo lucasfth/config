@@ -23,6 +23,9 @@ in {
     [
       git
       gh
+      # Post-quantum-capable OpenSSH (ML-DSA hybrid keys); shadows Apple's
+      # OpenSSH 10.3 ssh, which cannot parse ssh-mldsa44-ed25519.
+      openssh
       curl
       fzf
       direnv

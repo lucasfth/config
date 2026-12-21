@@ -34,6 +34,25 @@
       "loki-boot"
     ]
     ++ args;
+
+  # Self-contained sshd_config for the nix openssh server below. nix-darwin's
+  # services.openssh drives Apple's sshd, not nix's, so nix openssh runs as a
+  # launchd job directly. UsePAM is omitted (this build has no PAM); host keys
+  # are the existing /etc/ssh ones; AuthorizedKeysFile resolves per-user.
+  sshdConfig = pkgs.writeText "gimle-sshd_config" ''
+    Port 22
+    HostKey /etc/ssh/ssh_host_rsa_key
+    HostKey /etc/ssh/ssh_host_ecdsa_key
+    HostKey /etc/ssh/ssh_host_ed25519_key
+    PidFile /var/run/sshd.pid
+    PermitRootLogin prohibit-password
+    PubkeyAuthentication yes
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AuthorizedKeysFile .ssh/authorized_keys
+    AcceptEnv LANG LC_*
+    Subsystem sftp ${pkgs.openssh}/libexec/sftp-server
+  '';
 in {
   options.services.gimle = {
     tailscaleAtBoot = lib.mkEnableOption "Gimle's CLI Tailscale daemon (coordinated GUI handoff only)";
@@ -79,6 +98,12 @@ in {
         StandardErrorPath = "${home}/Library/Logs/loki-login-start-error.log";
       };
     };
+
+    # Post-quantum SSH: Apple's built-in sshd is OpenSSH 10.5 and only speaks
+    # the suffixed @openssh.com ML-DSA dialect, so it cannot read the fleet's
+    # ssh-mldsa44-ed25519 hybrid keys. Disable it (boots out com.openssh.sshd);
+    # the dk.gimle.sshd launchd job below runs nix openssh 10.6 instead.
+    services.openssh.enable = false;
 
     launchd.daemons = lib.mkMerge [
       (lib.genAttrs (map (service: "loki-${service}") (
@@ -188,6 +213,30 @@ in {
             ThrottleInterval = 10;
             StandardOutPath = "/var/log/gimle-tailscaled.log";
             StandardErrorPath = "/var/log/gimle-tailscaled-error.log";
+          };
+        };
+      }
+
+      {
+        # nix openssh 10.6 sshd: speaks the ssh-mldsa44-ed25519 hybrid dialect
+        # used by the fleet keys (Apple's 10.5 sshd only knows the suffixed
+        # dialect). Apple's sshd is disabled via services.openssh.enable above;
+        # this job owns port 22. bootCommand waits for /nix like the loki jobs.
+        sshd = {
+          serviceConfig = {
+            Label = "dk.gimle.sshd";
+            ProgramArguments = bootCommand [
+              "${pkgs.openssh}/bin/sshd"
+              "-D"
+              "-f"
+              "${sshdConfig}"
+              "-e"
+            ];
+            RunAtLoad = true;
+            KeepAlive = {SuccessfulExit = false;};
+            ThrottleInterval = 10;
+            StandardOutPath = "/var/log/gimle-sshd.log";
+            StandardErrorPath = "/var/log/gimle-sshd-error.log";
           };
         };
       }

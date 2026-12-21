@@ -41,6 +41,14 @@
         local port="''${!port_var:-}"
         [ -n "$port" ] && echo "    Port $port" >> "$OUT"
       fi
+      # Post-quantum default: offer the ML-DSA-44+Ed25519 hybrid key first.
+      # ed25519 stays as a fallback because most fleet hosts run OpenSSH < 10.4
+      # and cannot parse the hybrid type; verified the hybrid key is preferred and
+      # accepted on 10.6 hosts. The hybrid private key must exist on this client
+      # (~/.ssh/id_mldsa44_ed25519, mode 600); a missing file degrades gracefully
+      # to ed25519, so this never blocks login.
+      echo "    IdentityFile ~/.ssh/id_mldsa44_ed25519" >> "$OUT"
+      echo "    IdentityFile ~/.ssh/id_ed25519" >> "$OUT"
     }
 
     # Host definitions — env vars (ECORAY_*_USER, ECORAY_*_IP, etc.) are set in ~/config/nix_secrets
