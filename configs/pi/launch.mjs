@@ -32,14 +32,21 @@ const env = {
   npm_config_cache: path.join(os.homedir(), '.cache/huginn-pi/npm'),
 };
 try {
-  await loadMuninnCredential({ env });
-  if (process.argv[2] === 'update') {
-    const result = await updateProfile({ sourceDir, cacheDir: env.npm_config_cache, args: process.argv.slice(3), env });
+  const args = process.argv.slice(2);
+  const update = args[0] === 'update';
+  const options = update ? {} : (await import('./node_modules/@earendil-works/pi-coding-agent/dist/cli/args.js')).parseArgs(args);
+  // The Muninn extension can hydrate credentials even with built-in MCP disabled.
+  if (!update && options.noMcp && options.noExtensions && !options.extensions?.length) {
+    delete env.MUNINN_MCP_TOKEN;
+  } else {
+    await loadMuninnCredential({ env });
+  }
+  if (update) {
+    const result = await updateProfile({ sourceDir, cacheDir: env.npm_config_cache, args: args.slice(1), env });
     process.exitCode = result.code;
   } else {
-    await prepareRuntime({ agentDir, env, fetchModels: process.argv.includes('--offline') ? undefined : fetch });
+    await prepareRuntime({ agentDir, env, fetchModels: options.offline ? undefined : fetch });
     const binary = bytecodeCli(env);
-    const args = process.argv.slice(2);
     const child = binary
       ? spawn(binary, args, { env, stdio: 'inherit' })
       : spawn(process.execPath, [path.join(sourceDir, 'host-entry.mjs'), ...args], { env, stdio: 'inherit' });
