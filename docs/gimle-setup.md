@@ -25,64 +25,33 @@ Resolve/CorridorKey installation remains MacBook-only.
 
 For Nook, follow the [Muninn MCP setup](../configs/nook/README.md#set-up-another-mac-including-gimle) with a Gimle-specific caller and login Keychain item.
 
-### Prepared Hermes v0.22.6 update (not activated)
-
-The source launcher `scripts/loki-service-run` selects the reviewed gateway
-tree at `~/loki-data/live/update-staging-20261103/hermes-loki-v0.22.6` and managed
-Python 3.14.9. Vault, Ask Loki, browser and Hue retain `live/hermes-source` and
-Python 3.14.7; do not replace that shared source directory beneath live services.
-
-These are source-only changes. Before activation, provision the candidate's
-Hermes PM closure for the production home, retain rollback state, drain gateway
-work, coordinate the separate tmux-owned dashboard, and obtain switchover approval.
-The staged `CUTOVER.md`, `RELEASE.json` and `ARTIFACT-SHA256.json` record the
-integration evidence and remaining gates. A source edit or staged version check
-does not establish the version of the running gateway.
-
 Gimle retains Python with pip, virtualenv, NumPy and Pillow but excludes
 JupyterLab. The locked notebook dependency tree failed native builds in
 `trio-websocket` and `backrefs` timeout tests; no upstream tests are disabled.
 The MacBook retains JupyterLab and its original Python package order.
 
-Gimle's host now sets `lokiProduction = true` after the approved cutover on
-2026-10-25. The shared module still defaults off for other hosts.
-`services.gimle.production` explicitly enables five
-system LaunchDaemons running as `gimle`: gateway, vault, Ask Loki, browser and Hue.
-Their Nix-pinned Python runner checks the encrypted mount and root-owned enable
-gate. Gateway startup additionally requires a final-snapshot and stopped-phone
-receipt; it never uses `--replace`. Failed starts retry with a 30-second throttle.
-Successful exits stay stopped. Private configuration and runtime live inside
-the encrypted volume; no secrets or migration state belong in the repository.
+Gimle enables `services.gimle.production`; it defaults off on other hosts.
+Hermes Desktop owns the sole Loki gateway (`ai.hermes.gateway` in Gimle’s
+user launchd session). Nix stages the signed Hermes installer at
+`/etc/loki/hermes-desktop.dmg`; a system switch does not replace the running
+app in `/Applications`. Install it and restart the existing gateway separately.
+Nix retains the vault, browser and Hue system jobs, including the deployed
+vault launcher at `/var/db/loki-vault-service-run`. Private runtime data and
+secrets do not belong in the repository.
 
-## Boot-chain source — LokiNative (pending activation)
+## Boot chain — main Data volume
 
-`nix/darwin/gimle.nix` is host-scoped: automatic restart after power failure,
-no system sleep, and `dk.loki.volume` at boot. The mount helper checks for
-native encrypted APFS volume `LokiNative` (UUID
-`44ECC35F-62A5-4F26-8475-2DBD481A6271`) at `/Users/gimle/loki-data`. It never
-hides an existing directory tree, accepts another volume, unmounts a staging
-mount, or reads the legacy disk-image key. Ownership must be enabled and
-the mounted root must be writable and owned by `gimle` with mode `0700`.
+Loki runs from the existing private `/Users/gimle/loki-data` directory on
+Gimle's main APFS Data volume. Keep it owned by `gimle` with mode `0700`.
+Do not mount `LokiNative` over it or move the live tree to satisfy the retired
+`dk.loki.volume` job. `LokiNative` staging and the old `LokiData.sparsebundle`
+are retained recovery artifacts, not boot prerequisites.
 
-This source is not active on Gimle. Do not activate it until the runtime and
-application data have been migrated and verified on `LokiNative`.
-
-This is **manual unlock after reboot**, not unattended recovery. On Gimle,
-with an empty mountpoint and the verified runtime already on the encrypted
-volume, unlock locally with `diskutil apfs unlockVolume
-44ECC35F-62A5-4F26-8475-2DBD481A6271 -mountpoint /Users/gimle/loki-data`.
-Enter the passphrase at the prompt, never in the command line or in Git.
-Launchd retries failed starts on its existing 30-second throttle. Verify the
-volume UUID at the live path, the dashboard, and a real gateway reply; a
-reboot or listening process alone does not qualify recovery.
-
-The historical boot path used `LokiData.sparsebundle` and a root-only
-`volume.key` under `/Library/Application Support/Loki`. Do not reuse the
-image key or remove the retained image as part of this change. Restoring
-the startup-disk directory alone is not a rollback: the current service
-launchers require a mount. Rehearse service recovery before stopping the
-running dashboard; do not activate an older whole-system generation merely
-to bypass encryption.
+Before switching a generation, compare its launchd jobs with live job ownership,
+including any Hermes user gateway. Do not start a second gateway against the
+same state. Use Gimle's local console if the generation replaces SSH. After
+switching, verify the live Data path, dashboard, fresh SSH connection, and a
+real gateway reply. A listening process alone is not recovery proof.
 
 `services.gimle.tailscaleAtBoot` defaults to false; the Gimle host explicitly
 enables it after the approved GUI-to-daemon handoff on 2026-10-25. The daemon

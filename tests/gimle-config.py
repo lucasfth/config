@@ -31,7 +31,6 @@ in {
   powerRestart = c.power.restartAfterPowerFailure;
   computerSleep = c.power.sleep.computer;
   lokiDaemons = builtins.filter (name: builtins.match "loki-.*|gimle-tailscaled" name != null) (builtins.attrNames c.launchd.daemons);
-  lokiVolume = if c.networking.hostName == "gimle" then c.launchd.daemons.loki-volume.serviceConfig else null;
   tailscaled = if c.launchd.daemons ? gimle-tailscaled then c.launchd.daemons.gimle-tailscaled.serviceConfig else null;
   loginStart = if c.launchd.user.agents ? loki-login-start then c.launchd.user.agents.loki-login-start.serviceConfig else null;
   dashboard = if c.launchd.daemons ? loki-dashboard then c.launchd.daemons.loki-dashboard.serviceConfig else null;
@@ -86,12 +85,8 @@ def main():
     assert mini["powerRestart"] is True
     assert mini["computerSleep"] == "never"
     assert mini["lokiDaemons"] == [
-        "loki-browser", "loki-dashboard", "loki-gateway",
-        "loki-hue", "loki-muninn-backup", "loki-vault", "loki-volume", "loki-volume-watchdog",
-    ], "The persistent host must retain the completed production cutover"
-    assert mini["lokiVolume"]["RunAtLoad"] is True
-    assert mini["lokiVolume"]["KeepAlive"]["SuccessfulExit"] is False
-    assert mini["lokiVolume"]["ThrottleInterval"] == 30
+        "loki-browser", "loki-dashboard", "loki-hue", "loki-muninn-backup", "loki-vault",
+    ], "Do not install a second gateway or separate Loki volume jobs"
     assert mini["tailscaled"] is None, "Do not run the CLI and app Tailscale backends together"
     login = mini["loginStart"]
     assert login["ProgramArguments"][:2] == ["/usr/bin/python3", "-c"]
@@ -117,7 +112,7 @@ def main():
         }; in builtins.mapAttrs (_: job: job.serviceConfig) c.config.launchd.daemons''',
     ], cwd=ROOT, text=True))
     assert "gimle-tailscaled" not in production
-    for service in ("gateway", "vault", "browser", "hue"):
+    for service in ("vault", "browser", "hue"):
         job = production["loki-" + service]
         assert job["UserName"] == "gimle" and job["GroupName"] == "staff"
         assert job["EnvironmentVariables"]["HOME"] == "/Users/gimle"
@@ -126,7 +121,8 @@ def main():
         assert job["ProgramArguments"][:2] == ["/bin/sh", "-c"]
         assert 'until [ -x "$1" ]' in job["ProgramArguments"][2]
         assert job["ProgramArguments"][4].startswith("/nix/store/")
-        assert job["ProgramArguments"][5:] == ["/etc/loki/service-run.py", service]
+        runner = "/var/db/loki-vault-service-run" if service == "vault" else "/etc/loki/service-run.py"
+        assert job["ProgramArguments"][5:] == [runner, service]
     isolated = json.loads(subprocess.check_output([
         "nix", "eval", "--json", "--impure", "--expr",
         '''let f = builtins.getFlake (toString ./.); base = f.darwinConfigurations.gimle;
@@ -135,8 +131,8 @@ def main():
           }).config.launchd.daemons;
         in { production = names true false; auxiliary = names false true; }''',
     ], cwd=ROOT, text=True))
-    assert not {"loki-chrome-browser", "loki-tts-tunnel"}.intersection(isolated["production"])
-    assert {"loki-gateway", "loki-vault", "loki-browser", "loki-hue"}.issubset(isolated["production"])
+    assert not {"loki-gateway", "loki-chrome-browser", "loki-tts-tunnel"}.intersection(isolated["production"])
+    assert {"loki-vault", "loki-browser", "loki-hue"}.issubset(isolated["production"])
     assert "loki-tts-tunnel" in isolated["auxiliary"]
     assert "loki-chrome-browser" not in isolated["auxiliary"]
     assert not {"loki-gateway", "loki-vault", "loki-browser", "loki-hue", "loki-muninn-backup"}.intersection(isolated["auxiliary"])

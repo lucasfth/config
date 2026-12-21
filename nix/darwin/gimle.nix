@@ -8,7 +8,12 @@
   cfg = config.services.gimle;
   home = "/Users/gimle";
   privateRoot = "/Library/Application Support/Loki";
-  services = ["gateway" "vault" "browser" "hue"];
+  hermesBundle = pkgs.fetchurl {
+    url = "https://hermes-assets.nousresearch.com/releases/tag/rc.1-v1.0.8/HermesBundled-1.0.8-mac-arm64.dmg";
+    hash = "sha256-vrLzjyYW90nLwApGoFbKIHFGqapIYHF1+lzWvlyiL40=";
+  };
+  # Hermes Desktop owns the user gateway; never emit a second launchd job.
+  services = ["vault" "browser" "hue"];
   auxiliary = ["tts-tunnel"] ++ lib.optional cfg.legacyHeadless "chrome-browser";
   # launchd can load these jobs before Determinate mounts /nix. A failed
   # posix_spawn never reaches Python or its retry policy; start in macOS instead.
@@ -69,8 +74,11 @@ in {
     power.restartAfterPowerFailure = true;
     power.sleep.computer = "never";
 
-    environment.etc."loki/volume-mount.py".source = ../../scripts/loki-volume-mount;
-    environment.etc."loki/volume-watchdog.py".source = ../../scripts/loki-volume-watchdog;
+    # Keep the signed, writable app at its existing path for Desktop's gateway.
+    # Stage the exact installer with the generation; replacing the live bundle
+    # is a separate maintenance step, not a side effect of every rebuild.
+    environment.etc."loki/hermes-desktop.dmg".source = hermesBundle;
+
     environment.etc."loki/dashboard-run.py" = lib.mkIf cfg.dashboardAtBoot {source = ../../scripts/loki-dashboard-run;};
     # Adopt only the exact reviewed files left by the one-time bootstrap/rollback.
     # nix-darwin preserves these as .before-nix-darwin before taking ownership.
@@ -113,7 +121,15 @@ in {
         in {
           serviceConfig = {
             Label = "dk.loki.${service}";
-            ProgramArguments = bootCommand ["${pkgs.python3}/bin/python3" "/etc/loki/service-run.py" service];
+            ProgramArguments = bootCommand [
+              "${pkgs.python3}/bin/python3"
+              (
+                if service == "vault"
+                then "/var/db/loki-vault-service-run"
+                else "/etc/loki/service-run.py"
+              )
+              service
+            ];
             UserName = "gimle";
             GroupName = "staff";
             EnvironmentVariables = {HOME = home;};
@@ -170,33 +186,6 @@ in {
         };
       })
       {
-        loki-volume = {
-          serviceConfig = {
-            Label = "dk.loki.volume";
-            ProgramArguments = bootCommand ["${pkgs.python3}/bin/python3" "/etc/loki/volume-mount.py"];
-            RunAtLoad = true;
-            KeepAlive = {SuccessfulExit = false;};
-            ThrottleInterval = 30;
-            ProcessType = "Background";
-            StandardOutPath = "/var/log/loki-volume.log";
-            StandardErrorPath = "/var/log/loki-volume-error.log";
-          };
-        };
-
-        # Evidence capture only: never restarts or kills. Uses the macOS python and
-        # internal-disk logs so it still works when /nix or the data volume stalls.
-        loki-volume-watchdog = lib.mkIf cfg.production {
-          serviceConfig = {
-            Label = "dk.loki.volume-watchdog";
-            ProgramArguments = ["/usr/bin/python3" "/etc/loki/volume-watchdog.py"];
-            StartInterval = 60;
-            RunAtLoad = false;
-            ProcessType = "Background";
-            StandardOutPath = "/var/log/loki-watchdog.out";
-            StandardErrorPath = "/var/log/loki-watchdog.err";
-          };
-        };
-
         # nix-darwin loads generated jobs with -w, overriding Disabled. Omit this
         # job completely until the coordinated GUI handoff enables it.
         gimle-tailscaled = lib.mkIf cfg.tailscaleAtBoot {
@@ -252,7 +241,7 @@ in {
     };
 
     # Gate emission, not merely Disabled: activation uses launchctl load -w.
-    # Service runners verify encrypted-volume readiness before opening state.
+    # Service runners verify the private Loki tree before opening state.
     assertions = [
       {
         assertion = config.system.primaryUser == "gimle" && config.home-manager.users.gimle.home.homeDirectory == home;

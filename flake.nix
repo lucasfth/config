@@ -3,8 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # hermes-agent: local clone, ref-pinned to v1.0.6 + the pnpm-deps-hash fix commit (upstream hash was stale for tui rolldown@1.2.19).
-    hermes-agent.url = "git+file:///Users/lucasfreytorreshanson/src/hermes-agent?ref=5e83840b878fdd51a5a01b13828eb0a7285bef38";
+    # Public pin: Gimle builds must not depend on a MacBook-local checkout.
+    hermes-agent.url = "github:NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d"; # v1.0.8
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -39,7 +39,7 @@
               fetchPnpmDeps = attrs:
                 pkgs.fetchPnpmDeps (attrs
                   // {
-                    hash = "sha256-WaPtqbaaUfiEnl3hZYU+8PjNkOB5pxhKbM6TLaU+YOQ=";
+                    hash = "sha256-6J+Tag4XzdXUjmBY8ygQQmidTLYntgLZbpq0AwRJzfI=";
                   });
             }
             // lib.optionalAttrs (toString path == "${hermes-agent}/nix/desktop.nix") {
