@@ -32,6 +32,15 @@ export BUN_ENABLE_CRASH_REPORTING=0
 binary="$scratch/output/$platform/pi"
 "$binary" --version
 node scripts/smoke-test-codemode-binary.mjs "$binary"
-# Publish the complete bundle in a single rename; keep the adjacent runtime assets.
-node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$scratch/output/$platform" "$cache/pi-$platform"
+# Publish atomically. If a concurrent build won, keep its verified bundle.
+node -e '
+    const { accessSync, constants, renameSync } = require("node:fs");
+    const [staging, destination] = process.argv.slice(1);
+    try {
+        renameSync(staging, destination);
+    } catch (error) {
+        if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
+        accessSync(`${destination}/pi`, constants.X_OK);
+    }
+' "$scratch/output/$platform" "$cache/pi-$platform"
 printf '%s\n' "$cache/pi-$platform/pi"
