@@ -52,27 +52,34 @@ The header above shows the full layout in new Pi sessions. The terminal uses the
 | [Instructions](instructions.md) | Profile rules alongside required Muninn guidance |
 | [Parity and limits](parity.md) | Implemented capabilities and remaining acceptance gaps |
 
-Canonical source: `~/config/configs/pi/`. The reloadable shell defines `pi` and `pi-native` as functions calling `~/config/scripts/pi-native`, so zsh recognizes them as commands. Existing shells need `omz reload`; a new interactive shell loads them automatically. `command pi` still selects the separate Homebrew executable. No OMP executable or provider configuration is replaced.
+Canonical source: `~/config/configs/pi/`. The interactive shell defines `hugi`, `pi`, and `pi-native` as functions calling `~/config/scripts/pi-native`. `command pi` and `command hugi` bypass the functions. No global Pi, OMP, or provider configuration is replaced.
 
 ## Launch and update
 
 ```sh
 omz reload
 pi
-pi update --check
-pi update
+hugi
 ```
 
-The managed profile pins upstream Pi and its selected packages in `package.json`/`package-lock.json`. `pi update` updates the four native host packages together to one exact registry release, applies the tracked compatibility patches, then runs typecheck, tests and retained integration checks. If those checks fail, the previous manifests and locked dependencies are restored; failed restoration is reported explicitly. It does not run the global Homebrew updater.
-
-`pi update --check` reports the selected checkout and each host package's pinned, installed and latest versions. A source pull or an update in a staging checkout does not synchronize this checkout's `node_modules`. A mismatch requires `pi update` from the managed launcher. Finish other Pi sessions using that installation before replacing dependencies; an already-running process keeps loaded code and may load other modules later. After a successful update, start Pi again to load the new version.
-
-The npm cache is `~/.cache/huginn-pi/npm`, not the root-owned shard in `~/.npm`. No sudo, recursive permission changes, `--force`, or global package replacement is needed. To install the profile's dependencies from scratch:
+The managed profile pins the Huginn fork as the `huginn` Git submodule. On each host, install its Pi-Bolt-style bytecode build using stock Bun 1.4.5 or newer:
 
 ```sh
-cd ~/config/configs/pi
+cd ~/config
+git submodule update --init -- huginn
+bash scripts/build-huginn-bytecode
+```
+
+Both `hugi` and `pi` prefer the verified local binary for the checked-out Git pin. The launcher retains the same profile settings and extensions, disables Bun crash reporting, and falls back to the existing Node entry point if the binary is absent. Set `HUGINN_PI_ENGINE=node` for a one-off rollback. Rebuild the local cache after the Huginn pin changes; neither shell startup nor Config sync builds executables. The native AOT runtime and Pi-Bolt telemetry are not installed.
+
+Do not run `pi update` to update the fork: it is a registry updater. Update the reviewed submodule pin instead. For initial Node/profile dependencies (still required for managed extensions and workers), use the existing workspace install:
+
+```sh
+cd ~/config/huginn
 npm ci --ignore-scripts --cache "$HOME/.cache/huginn-pi/npm"
-npm run setup
+npm run build
+cd ../configs/pi
+npm ci --ignore-scripts --cache "$HOME/.cache/huginn-pi/npm"
 ```
 
 Private settings, sessions and generated provider/MCP configuration live in `~/.local/share/huginn-pi/agent`; `PI_CODING_AGENT_DIR` overrides that location. These are not source files. Neo endpoint/key must be available to the launching shell. Optional Codex roles require native Pi login; OAuth refresh ownership is not copied from OMP. Mimer/TypeSafe roles require their own route/credentials.

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+pin=$(git -C "$repo" rev-parse HEAD:huginn)
+platform=$(node -p 'process.platform + "-" + process.arch')
+cache=${HOME}/.cache/huginn-pi/bytecode/$pin
+case "$platform" in
+    darwin-arm64|darwin-x64|linux-arm64|linux-x64) ;;
+    *) echo "Unsupported Huginn bytecode platform: $platform" >&2; exit 1 ;;
+esac
+
+if [[ -x "$cache/pi-$platform/pi" ]]; then
+    printf '%s\n' "$cache/pi-$platform/pi"
+    exit 0
+fi
+
+bun_version=$(bun --version)
+if ! node -e 'const [major, minor, patch] = process.argv[1].split(".").map(Number); process.exit(major > 1 || major === 1 && (minor > 4 || minor === 4 && patch >= 5) ? 0 : 1)' "$bun_version"; then
+    echo "Stock Bun 1.4.5 or newer is required (found $bun_version)." >&2
+    exit 1
+fi
+
+mkdir -p "$cache"
+scratch=$(mktemp -d "$cache/build.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/source"
+git -C "$repo/huginn" archive "$pin" | tar -xf - -C "$scratch/source"
+cd "$scratch/source"
+export BUN_ENABLE_CRASH_REPORTING=0
+./scripts/build-binaries.sh --bytecode --platform "$platform" --out "$scratch/output"
+binary="$scratch/output/$platform/pi"
+"$binary" --version
+node scripts/smoke-test-codemode-binary.mjs "$binary"
+# Publish the complete bundle in a single rename; keep the adjacent runtime assets.
+node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "$scratch/output/$platform" "$cache/pi-$platform"
+printf '%s\n' "$cache/pi-$platform/pi"

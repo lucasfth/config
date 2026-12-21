@@ -34,6 +34,10 @@ if [ -n "$_huginn_pi_launcher" ]; then
   }
   pi-native() { pi "$@"; }
 fi
+if [ "$_huginn_pi_launcher" = "$HOME/config/scripts/pi-native" ]; then
+  unalias hugi 2>/dev/null || true
+  hugi() { pi "$@"; }
+fi
 
 # Shortcut names mirror the generated SSH inventory; no keys or endpoints travel.
 unalias post-sales se1 se2 sem se1lv semd se3 vps1lv 2>/dev/null || true

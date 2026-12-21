@@ -13,6 +13,7 @@ source "${HUGINN_SHELL_ROOT:-${${(%):-%x}:A:h:h:h:h}/shell}/commands.sh"
 # Preserve Pi's CLI completion when its completion function is already loaded.
 if (( $+functions[compdef] && $+functions[_pi] )); then
   compdef _pi pi pi-native
+  (( $+functions[hugi] )) && compdef _pi hugi
 fi
 
 # Keep the local sidebar patch independent of Homebrew upgrades. A function also
