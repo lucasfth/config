@@ -387,9 +387,12 @@ screen -x gimle-setup
    adoption. Obtain activation approval before using `darwin-rebuild switch`.
    Do not activate the MacBook from this setup checkout.
 
-## Tailscale handoff: separate maintenance step
+## Historical Tailscale daemon handoff (October 2026)
 
-The GUI macOS apps do not run before login. Use a supported open-source
+This records the original bootstrap plan. It is not a pending maintenance step.
+Gimle now uses the Tailscale app at login; no daemon handoff is recommended.
+
+The original plan noted that GUI macOS apps do not run before login. It called for a supported open-source
 `tailscaled` system-daemon configuration, authenticate it and prove remote
 access without a GUI session. Do not run competing Tailscale variants as a
 casual test: they can interfere and the daemon may acquire a different node
@@ -400,7 +403,7 @@ FileVault preboot unlock prevents macOS daemons from starting after cold boot.
 Its Off observation is not permission to change its policy later. No Recovery
 mode, SIP reduction, automatic GUI login or unattended sudo grant is required.
 
-## Acceptance before production cutover
+## Historical acceptance checklist for the original production cutover
 
 - Confirm installed configuration and exact source revision.
 - Confirm `tailscaled` is a loaded system daemon and SSH survives logout.
