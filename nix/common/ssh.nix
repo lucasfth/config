@@ -99,6 +99,11 @@ in {
       hashKnownHosts = true;
       identitiesOnly = true;
       strictHostKeyChecking = "accept-new";
+      # Prefer a post-quantum key exchange and refuse a classical-only one.
+      # The caret pins order; it does not drop the rest, so a host whose sshd
+      # predates ML-KEM (mimer, vps1: OpenSSH 9.6) still lands on sntrup761.
+      # A host offering neither fails closed instead of falling to ECDH.
+      kexAlgorithms = "^mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com";
     };
   };
 
