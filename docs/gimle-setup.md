@@ -53,11 +53,10 @@ same state. Use Gimle's local console if the generation replaces SSH. After
 switching, verify the live Data path, dashboard, fresh SSH connection, and a
 real gateway reply. A listening process alone is not recovery proof.
 
-`services.gimle.tailscaleAtBoot` defaults to false; the Gimle host explicitly
-enables it after the approved GUI-to-daemon handoff on 2026-10-25. The daemon
-enrolled with a new node identity; both tailnet SSH and LAN fallback passed.
-The GUI node stays disconnected. Do not reuse or copy its private node state.
-Service ordering uses readiness checks, not LaunchDaemon labels.
+Gimle uses the Tailscale app in the logged-in user session:
+`tailscaleAppAtLogin = true` and `tailscaleAtBoot = false`. This preserves
+the app's exit-node selector. The October 25 daemon handoff below is
+historical, not the current configuration. Do not copy private node state.
 
 `configs/loki/mcp-requirements.txt` pins the additional browser MCP dependency
 from the phone's lockfile. Install it with hash checking into the private
