@@ -360,4 +360,18 @@ class SemanticTests(unittest.TestCase):
             result=wrapper.execute(api=FakeMCP(),state=Path(d),budget_state=Path(d)/'budget',hash_consume=lambda *a,**k:{'status':'quiet','alerts':[]})
         cycle.assert_not_called();intake.assert_called_once();self.assertEqual(result['semantic']['state'],'provider-blocked')
 
+    def test_prompt_sent_to_model_json_names_addition_limits(self):
+        with tempfile.TemporaryDirectory() as d:
+            api = FakeMCP()
+            bound, _ = sem.packet(api, api.summary, {n: api.read(n)['sha256'] for n in sem.RULES})
+            budget = Path(d) / 'budget'
+            with patch.object(sem.auto, 'model_json') as model_json:
+                sem.propose(bound, Path(d) / 'sessions', budget)
+            prompt = model_json.call_args[0][0]
+            self.assertIn('1600 bytes', prompt)
+            self.assertIn('backticks', prompt)
+            self.assertIn('plain prose', prompt)
+            self.assertIn('No code fences', prompt)
+
+
 if __name__=='__main__':unittest.main()
