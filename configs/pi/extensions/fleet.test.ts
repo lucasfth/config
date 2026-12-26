@@ -49,7 +49,7 @@ test('token-only private config uses tracked known-host defaults; legacy full co
   const file = path.join(dir, 'fleet.json');
   try {
     writeFileSync(file, JSON.stringify({ token }), { mode: 0o600 });
-    assert.deepEqual(loadFleetConfig(file, false, 'gimle').config, { endpoint: 'https://lucashanson.dk/api/admin/fleet/report', hostId: 'gimle', token });
+    assert.deepEqual(loadFleetConfig(file, false, 'gimle').config, { endpoint: 'https://www.lucashanson.dk/api/admin/fleet/report', hostId: 'gimle', token });
     assert.equal(loadFleetConfig(file, false, 'lucas-macbook-pro.local').config?.hostId, 'macbook');
     assert.equal(loadFleetConfig(file, false, 'unknown-host').config, undefined);
     writeFileSync(file, JSON.stringify({ token, hostId: 'gimle' }));
