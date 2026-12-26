@@ -167,7 +167,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_held_and_invalid_requests_do_not_replace_worker(self):
         self.assertEqual(self.chat(self.four)[0], 200)
-        self.assertEqual(self.chat(self.qwen4, max_tokens=5000)[0], 400)
+        self.assertEqual(self.chat(self.qwen4, max_tokens=lx.BUILTIN['max_output'] + 1)[0], 400)
         self.assertEqual(self.chat('other-mlx')[0], 400)
         self.assertEqual(self.worker.events, [])
         self.assertFalse((self.root / 'llama-swap.log').exists())

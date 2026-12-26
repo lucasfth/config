@@ -1,7 +1,7 @@
 """The Splash wrapper validates the old private chat contract before model work."""
 import unittest
 
-from splash_frontend import MODELS, validate_chat
+from splash_frontend import MAX_OUTPUT, MODELS, validate_chat
 
 
 class SplashFrontendTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class SplashFrontendTests(unittest.TestCase):
 
     def test_rejects_overrides_and_oversized_output(self):
         for field, value in {'adapters': [], 'draft_model': 'fixture', 'chat_template': 'fixture',
-                             'chat_template_kwargs': {}, 'max_completion_tokens': 8, 'max_tokens': 4097,
+                             'chat_template_kwargs': {}, 'max_completion_tokens': 8, 'max_tokens': MAX_OUTPUT + 1,
                              'n': 2, 'enable_thinking': False}.items():
             with self.subTest(field=field), self.assertRaises(ValueError):
                 validate_chat({**self.body, field: value})

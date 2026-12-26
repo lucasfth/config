@@ -16,7 +16,7 @@ class PolicyTests(unittest.TestCase):
     def test_only_fixed_model_and_bounded_output(self):
         request = {'model': service.MODEL_ID, 'messages': [{'role': 'user', 'content': 'hello'}]}
         self.assertEqual(service.validate_request(request)['model'], 'default_model')
-        for changes in [{'model': 'remote/repo'}, {'max_tokens': 5000}, {'max_tokens': -1}, {'max_tokens': True}, {'n': 2}]:
+        for changes in [{'model': 'remote/repo'}, {'max_tokens': service.MAX_OUTPUT + 1}, {'max_tokens': -1}, {'max_tokens': True}, {'n': 2}]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 service.validate_request({**request, **changes})
 
