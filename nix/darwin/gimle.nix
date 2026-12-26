@@ -8,10 +8,6 @@
   cfg = config.services.gimle;
   home = "/Users/gimle";
   privateRoot = "/Library/Application Support/Loki";
-  hermesBundle = pkgs.fetchurl {
-    url = "https://hermes-assets.nousresearch.com/releases/tag/rc.1-v1.0.8/HermesBundled-1.0.8-mac-arm64.dmg";
-    hash = "sha256-vrLzjyYW90nLwApGoFbKIHFGqapIYHF1+lzWvlyiL40=";
-  };
   # Hermes Desktop owns the user gateway; never emit a second launchd job.
   services = ["vault" "browser" "hue"];
   auxiliary = ["tts-tunnel"] ++ lib.optional cfg.legacyHeadless "chrome-browser";
@@ -73,11 +69,6 @@ in {
     # from autorestartatconnect to autorestart when applying this setting.
     power.restartAfterPowerFailure = true;
     power.sleep.computer = "never";
-
-    # Keep the signed, writable app at its existing path for Desktop's gateway.
-    # Stage the exact installer with the generation; replacing the live bundle
-    # is a separate maintenance step, not a side effect of every rebuild.
-    environment.etc."loki/hermes-desktop.dmg".source = hermesBundle;
 
     environment.etc."loki/dashboard-run.py" = lib.mkIf cfg.dashboardAtBoot {source = ../../scripts/loki-dashboard-run;};
     # Adopt only the exact reviewed files left by the one-time bootstrap/rollback.

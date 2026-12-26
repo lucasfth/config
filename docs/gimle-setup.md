@@ -30,9 +30,36 @@ The MacBook retains JupyterLab and its original Python package order.
 
 Gimle enables `services.gimle.production`; it defaults off on other hosts.
 Hermes Desktop owns the sole Loki gateway (`ai.hermes.gateway` in Gimle’s
-user launchd session). Nix stages the signed Hermes installer at
-`/etc/loki/hermes-desktop.dmg`; a system switch does not replace the running
-app in `/Applications`. Install it and restart the existing gateway separately.
+user launchd session). Gimle uses the signed `/Applications/Hermes Agent.app`.
+Use its stable updater alone: never replace or reopen the app while ShipIt is
+installing. On both Macs `nix/darwin.nix` stages `/etc/loki/hermes-desktop.dmg`
+for recovery. Before Home Manager runs, activation installs the signed app as
+the primary user **only if missing**. It checks the signature and stable channel
+on every switch, never downgrades an existing app and never starts a gateway.
+
+### MacBook: migrate from Home Manager
+
+1. Preserve `~/.hermes/gateway-connections.json`, `~/.hermes/ui-preferences.json`,
+   the previous generation and a private copy of the old app. Keep the existing
+   `~/Library/Application Support/Hermes` in place. Quit the old client.
+2. Run the approved `nrs`. If the existing bundle fails verification, stop and
+   investigate rather than overwriting it. Check the active generation **and**
+   `~/.local/state/home-manager/gcroots/current-home`; confirm the old launcher
+   is absent from `~/Applications/Home Manager Apps`.
+3. Verify the installed copy:
+
+   ```sh
+   app='/Applications/Hermes Agent.app'
+   codesign --verify --deep --strict -R='anchor apple generic and certificate leaf[subject.OU] = "763K57MW7Z" and identifier "com.nousresearch.hermes-bundled"' "$app"
+   grep -Fx 'channel: stable' "$app/Contents/Resources/app-update.yml"
+   ```
+
+4. Open that exact app and use **Check for Updates**. Confirm Gimle is primary,
+   its bot roster answers and sessions load. Do not start a second Loki. If the
+   cutover fails, quit the signed app before reopening the preserved client.
+   The optional `.#hermes-desktop` build retains the visual patches but uses
+   external updates, not the in-app updater.
+
 Nix retains the vault, browser and Hue system jobs, including the deployed
 vault launcher at `/var/db/loki-vault-service-run`. Private runtime data and
 secrets do not belong in the repository.

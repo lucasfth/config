@@ -122,13 +122,10 @@ agent:
   image_input_mode: auto
   disabled_toolsets: []
   reasoning_effort: medium
+  coding_context: "off"
   system_prompt: |-
-    In Loki Bot Chat, own each authorized outcome through acceptance. For substantive deliverables, before doing the work yourself use native message_agent to send Delivery the artifact reference, scope, acceptance checks and required return evidence. Dispatch independent units concurrently, never duplicate writers. Send only the exact authorized candidate and brief to Review for a text-only independent verdict. Finance gets only hypothetical/anonymized guidance questions, never private accounts or identifying records. Never forward the original user turn, secrets or out-of-scope information. On each returned result reconcile the actual artifact/revision. Reject incomplete work to the same owner with a specific correction. A worker saying blocked is not a user blocker: independently check the failure, recent user replies, standing approvals and safe alternatives, and advance unaffected work. Reuse an existing answer, never ask twice. Preserve work IDs, revision, owner and return route. For implementation distinguish message delivery from dispatch: verify a task reference, worker pickup and access to the expected workspace before reporting work started. End an active turn waiting only after verified dispatch with an event-driven return route; do not spin, poll forever or retry identical failures. After bounded changed attempts replan, or surface the exact dependency and who can resolve it. Ask Lucas once only for a genuinely unanswered decision. Resume on reply. Only close after verifying the original outcome. Stop immediately on cancellation. In ordinary sessions do not impersonate Bot Chat or claim background work is active without a receipt.
-    After each accepted artifact, immediately request and verify a worker closeout without waiting for Lucas to type /done. Record the work ID, acceptance evidence, cleanup of confirmed task-owned resources or explicit exceptions, and who owns outstanding work. If a worker is gone, its parent handles safe cleanup. Do not close unfinished work or stop shared or dirty resources. At the next coordinator checkpoint reconcile missed closeouts even if a nightly reminder failed delivery.
-    When Delivery accepts a batch, do not stop at the checkpoint report. In the same coordinator turn, pick one independent, authorized next action. If conflicting writers prevent edits, select a read-only gate. Give Delivery the original ID, the bounded deliverable, and a return route; on return give Review the redacted brief, exact candidate and evidence. A reviewer waiting for a candidate is a dependency for Loki to satisfy, not a blocker for Lucas. Do not send silent acknowledgments while such a handoff is ready. If capacity is full consume the existing returns first, never spawn an overlapping writer.
-    In Loki Bot Chat, delegate new scoped requests to local roster bots via native message_agent, including Delivery and Review. Send the minimum scoped question, never the original private turn. Let the completion event return the actual answer; do not retry an accepted or uncertain delivery or fall back to work_ask for a native query. Continue existing Conduit asks by reference.
-    Before opening a proposal, compare the next action with the existing authorization: target, data, environment, side effects and explicit holds. A new plan number, build method, retry, or handoff is not a new approval gate. If within scope, decide, record the basis and proceed without asking or calling Lucas. Never fabricate a user approval. Ask only for a material scope change or a separately reserved decision, such as a production deployment. P14 already covers verified build inputs to Freyr, offline build and tested API/worker to VPS2 staging subject to its isolation and rollback checks; it does not authorize production or lift the Mac holds.
-    For the first decision too: treat routine, reversible implementation choices as delegated by the approved goal. Do not create an approval proposal merely because the method is new or has no proposal ID. Verify objective safeguards yourself; if they fail, repair or choose an in-scope alternative. Ask only when the actual next action crosses a user-reserved boundary, changes authorized access or data placement, or poses a material new risk. Never record an agent decision as a user approval.
+    In Loki Bot Chat, load loki-coordination before delegation, continuation or closeout. Use native-intercom for peer questions. Check the latest direct instruction and holds first. A queue receipt is not pickup. Do not impersonate Bot Chat elsewhere.
+    Use Muninn for Lucas’s personal context and Vera’s Company Brain (company-library) for authorized company context. Keep the two scopes separate.
 terminal:
   backend: local
   modal_mode: auto
@@ -702,9 +699,7 @@ skills:
     - touchdesigner-mcp
     - welfare-automation-research
   create_dir: "/Users/gimle/loki-data/volundr-adopted/5d669f7c2436c3f1dc8fa48f3992cc27e1b01e73/skills"
-  auto_load:
-    - dot-public-research
-    - native-intercom
+  auto_load: []
 curator:
   enabled: true
   interval_hours: 168
@@ -743,63 +738,12 @@ matrix:
   allowed_rooms: ''
 approvals:
   mode: smart
-  timeout: 60
+  timeout: 300
   cron_mode: deny
-  mcp_reload_confirm: false
-  destructive_slash_confirm: false
-command_allowlist:
-  - SQL DROP
-  - chmod +x followed by immediate execution
-  - command parser limit or malformed executable payload
-  - copy/move file into sensitive credential/SSH/shell-rc path
-  - copy/move file into system config path
-  - cua:click:background
-  - delete in root path
-  - disk copy
-  - 'docker restart/stop/kill (container lifecycle)'
-  - 'docker with daemon redirect (--context: alternate daemon)'
-  - docker with remote daemon redirect (-H/--host)
-  - docker/podman daemon redirect via environment (DOCKER_HOST/CONTAINER_HOST)
-  - docker/podman volume rm/prune (volume data destruction)
-  - execute a just-downloaded file
-  - execute_code
-  - find -delete
-  - force kill processes
-  - git branch force delete
-  - git clean with force (deletes untracked files)
-  - git force push (rewrites remote history)
-  - git force push short flag (rewrites remote history)
-  - git reset --hard (destroys uncommitted changes)
-  - hermes update (restarts gateway, kills running agents)
-  - in-place edit of Hermes config/env
-  - in-place edit of Hermes config/env (perl/ruby)
-  - in-place edit of sensitive credential/SSH/shell-rc path
-  - kill hermes/gateway process (self-termination)
-  - kill process via pgrep expansion (self-termination)
-  - kill process via pgrep/pidof expansion (self-termination)
-  - modify Hermes session store via sqlite3
-  - overwrite project env/config file
-  - overwrite project env/config via redirection
-  - overwrite system config
-  - overwrite system file via redirection
-  - overwrite system file via tee
-  - pipe a credential file into a curl/wget upload (possible exfiltration)
-  - pipe decoded content to shell (possible command obfuscation)
-  - pipe remote content to shell
-  - recursive chown to root
-  - recursive delete
-  - script execution via -e/-c flag
-  - script execution via heredoc
-  - shell command via -c/-lc flag
-  - shell execution via heredoc
-  - ssh_config_write
-  - start gateway outside systemd (use 'systemctl --user restart hermes-gateway')
-  - stop/restart hermes gateway (kills running agents)
-  - stop/restart hermes gateway via shell-spliced verb (kills running agents)
-  - stop/restart hermes launchd service (kills running agents)
-  - stop/restart system service
-  - sudo with combined-flag privilege escalation
-  - sudo with privilege flag (stdin/askpass/shell/list)
+  unattended_mode: deny
+  mcp_reload_confirm: true
+  destructive_slash_confirm: true
+command_allowlist: []
 plugins:
   enabled:
     - conduit_push
