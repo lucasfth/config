@@ -62,7 +62,8 @@ class LearningTests(unittest.TestCase):
                 calls.append(1)
                 return '{invalid'
             result = learning.distil(vault, state, broken, date(2026, 10, 29))
-            self.assertEqual(len(calls), learning.MAX_NOTES)
+            # One retry per invalid reply: MAX_NOTES notes x two attempts.
+            self.assertEqual(len(calls), 2 * learning.MAX_NOTES)
             self.assertEqual(len(result['skipped']), 2)
             self.assertEqual(len(result['errors']), learning.MAX_NOTES)
             self.assertEqual(len(result['deferred']), 1)
@@ -139,6 +140,64 @@ class LearningTests(unittest.TestCase):
             self.assertFalse(result['guidance_applied'])
             self.assertFalse(result['skills_changed'])
             self.assertNotIn('archive_plan', result)
+
+    def test_invalid_json_retries_once_with_same_prompt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, state, source, value = self.fixture(Path(tmp))
+            calls = []
+            def flaky(prompt):
+                calls.append(prompt)
+                if len(calls) == 1:
+                    return '{invalid json'
+                return value
+            result = learning.distil(vault, state, flaky, date(2026, 10, 29))
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0], calls[1])
+            self.assertEqual(len(result['processed']), 1)
+            self.assertEqual(result['errors'], [])
+
+    def test_invalid_json_twice_records_one_error_with_two_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, state, source, value = self.fixture(Path(tmp))
+            calls = []
+            def broken(prompt):
+                calls.append(prompt)
+                return '{invalid'
+            result = learning.distil(vault, state, broken, date(2026, 10, 29))
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0], calls[1])
+            self.assertEqual(result['processed'], [])
+            self.assertEqual(len(result['errors']), 1)
+
+    def test_validation_error_not_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, state, source, value = self.fixture(Path(tmp))
+            calls = []
+            invalid = {**value, 'approved_by': 'Lucas'}
+            def wrong_shape(prompt):
+                calls.append(prompt)
+                return invalid
+            result = learning.distil(vault, state, wrong_shape, date(2026, 10, 29))
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(result['processed'], [])
+            self.assertEqual(len(result['errors']), 1)
+
+    def test_budget_exhausted_on_retry_records_original_json_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, state, source, value = self.fixture(Path(tmp))
+            calls = []
+            def exhaust_after_invalid(prompt):
+                calls.append(prompt)
+                if len(calls) == 1:
+                    return '{invalid'
+                raise learning.BudgetExhausted('pause')
+            result = learning.distil(vault, state, exhaust_after_invalid, date(2026, 10, 29))
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(calls[0], calls[1])
+            self.assertTrue(result.get('budget_paused'))
+            self.assertEqual(len(result['errors']), 1)
+            self.assertIn('Expecting property name', result['errors'][0]['error'])
+
 
 
 if __name__ == '__main__':

@@ -240,7 +240,8 @@ def distil(vault, state_dir, model, today=None):
     if review_changed:
         save(review_path, json.dumps(review, indent=2) + '\n')
     # Seven newest sources and one oldest backlog item at the current budget.
-    # Scan all bounded source files, but model attempts never exceed MAX_NOTES.
+    # Scan all bounded source files, but at most MAX_NOTES sources are selected;
+    # each invalid reply is retried once, so model calls never exceed 2 * MAX_NOTES.
     pending.sort(key=lambda item: (item[0]['date'], item[0]['path']), reverse=True)
     selected = pending if len(pending) <= MAX_NOTES else pending[:MAX_NOTES-1] + [pending[-1]]
     for source, text in selected:
@@ -255,9 +256,19 @@ def distil(vault, state_dir, model, today=None):
                 'Preserve uncertainty; do not universalize one-off workarounds. '
                 'Open items are historical leads, not current tasks. No approval fields, tools, '
                 'writes or reasoning trace. Extract fewer shorter items rather than truncate.\n\n' + numbered)
-            value = model(prompt)
-            if isinstance(value, str):
-                value = json.loads(re.sub(r'^```(?:json)?\s*|\s*```$', '', value.strip()))
+            try:
+                value = model(prompt)
+                if isinstance(value, str):
+                    value = json.loads(re.sub(r'^```(?:json)?\s*|\s*```$', '', value.strip()))
+            except json.JSONDecodeError as json_error:
+                try:
+                    value = model(prompt)  # retry once with the same prompt; budget still counts it
+                    if isinstance(value, str):
+                        value = json.loads(re.sub(r'^```(?:json)?\s*|\s*```$', '', value.strip()))
+                except BudgetExhausted:
+                    errors.append({'source': source['path'], 'error': str(json_error)[:160]})
+                    return {'processed':processed,'errors':errors,'skipped':skipped,'deferred':deferred,
+                            'status':'budget-paused','budget_paused':True,'guidance_applied':False,'skills_changed':False}
             record = proposal_record(source, value)
             if not source_current(vault, source):
                 raise ValueError('Source changed during distillation')
