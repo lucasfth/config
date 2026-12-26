@@ -23,8 +23,6 @@ the locked GTK-enabled `vim-full` fails to compile with missing `gui.scale`
 members. The MacBook's cask order, formulae, taps and Vim choice are unchanged.
 Resolve/CorridorKey installation remains MacBook-only.
 
-For Nook, follow the [Muninn MCP setup](../configs/nook/README.md#set-up-another-mac-including-gimle) with a Gimle-specific caller and login Keychain item.
-
 Gimle retains Python with pip, virtualenv, NumPy and Pillow but excludes
 JupyterLab. The locked notebook dependency tree failed native builds in
 `trio-websocket` and `backrefs` timeout tests; no upstream tests are disabled.
