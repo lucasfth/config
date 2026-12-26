@@ -6,12 +6,12 @@ export LC_ALL=C
 fail() { printf 'Gimle Qwen: %s\n' "$1" >&2; exit 78; }
 : "${GIMLE_QWEN_ROOT:?}"
 root="$GIMLE_QWEN_ROOT/splash"
-release="$root/splash-1.7.6-arm64-macos26"
+release="$root/splash-1.9.2-arm64-macos26"
 port=${2:-18789}
 case "$port" in 18789|18891) ;; *) fail 'invalid listener port' ;; esac
 
 [ -x "$release/python/bin/python3" ] && [ -x "$release/engine/splash" ] \
-  && [ -f "$release/server/server.py" ] || fail 'provision the pinned Splash 1.7.6 release'
+  && [ -f "$release/server/server.py" ] || fail 'provision the pinned Splash 1.9.2 release'
 [ -d "$root/home" ] && [ -d "$root/data" ] || fail 'Splash home or data directory is missing'
 target=$(/bin/cat "$root/prepared-model") || fail 'provision the prepared Splash model'
 case "$target" in

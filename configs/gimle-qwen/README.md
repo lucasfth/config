@@ -1,6 +1,6 @@
 # Gimle Qwen
 
-Gimle's private optional inference endpoint is `http://127.0.0.1:18789/v1`. It serves **Qwen4 35B-A3B, native 4-bit MLX with the RadixArk DFlash2 draft**, through Splash 1.7.6. It is not a public or multi-tenant service. Neither Huginn's default provider/model nor Loki's Mimer default changes.
+Gimle's private optional inference endpoint is `http://127.0.0.1:18789/v1`. It serves **Qwen4 35B-A3B, native 4-bit MLX with the RadixArk DFlash2 draft**, through Splash 1.9.2 (1.7.6 → 1.9.1 on 2026-12-23 after a single-stream A/B → 1.9.2 on 2026-12-26; the 1.7.6 and 1.9.1 release directories are retained for rollback). It is not a public or multi-tenant service. Neither Huginn's default provider/model nor Loki's Mimer default changes.
 
 ## Serving contract
 
@@ -13,7 +13,7 @@ Gimle's private optional inference endpoint is `http://127.0.0.1:18789/v1`. It s
 | Memory and cache | Splash `--max-memory 34G` planner budget, not an OS hard cap; disk cache disabled |
 | Access | Loopback; existing bearer key required for `GET /health`, `GET /v1/models`, and `POST /v1/chat/completions`. No other routes are served. |
 
-Text only. Leave room for output and client token-estimation margins. The Gimle frontend allows one completion per request, caps output at 4,096 tokens, and rejects request-side model, draft, adapter and template overrides. Message fields use the legacy allowlist; fields inside tool calls and tool schemas are parsed by Splash. Stock Splash 1.7.6 alone does not enforce the Gimle route and request contract. Do not expose its unwrapped server.
+Text only. Leave room for output and client token-estimation margins. The Gimle frontend allows one completion per request, caps output at 16,384 tokens (raised from 4,096 on 2026-12-17), and rejects request-side model, draft, adapter and template overrides. Message fields use the legacy allowlist; fields inside tool calls and tool schemas are parsed by Splash. Stock Splash 1.9.2 alone does not enforce the Gimle route and request contract. Do not expose its unwrapped server.
 
 ## Optional Pi and Loki clients
 
@@ -29,7 +29,7 @@ Provision explicitly on **Gimle only**, outside Nix and before activation. Do no
 
 | Asset | Pin | Directory under `splash/` |
 | --- | --- | --- |
-| [Splash Apple Silicon / macOS 26 tarball](https://github.com/incoai/splash/releases/download/1.7.6/splash-1.7.6-arm64-macos26.tar.gz) | SHA-256 `c46573ebf623a2a7e54c9a1a8b676783bdca6a9ff013a47cf26743f75ef93765` | `splash-1.7.6-arm64-macos26/` |
+| [Splash Apple Silicon / macOS 26 tarball](https://github.com/incoai/splash/releases/download/1.9.2/splash-1.9.2-arm64-macos26.tar.gz) | SHA-256 `1fd96f5e4d5b213935544f7e42aefe32bd24be57c0cc1a780292638e532b419c` | `splash-1.9.2-arm64-macos26/` |
 | [Native MLX target](https://huggingface.co/mlx-community/Qwen4-35B-A3B-4bit/tree/8f55c0174eea7d6ee46ccaefdc1b59b219800209) | `mlx-community/Qwen4-35B-A3B-4bit` @ `8f55c0174eea7d6ee46ccaefdc1b59b219800209` | `mlx/` |
 | [DFlash2 draft](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/tree/162f0a55c9d0649a91eaf7d4514df15f6c5c95c8) | `RadixArk/Qwen4-35B-A3B-Dflash2` @ `162f0a55c9d0649a91eaf7d4514df15f6c5c95c8` | `draft/` |
 
@@ -40,7 +40,7 @@ After verification, prepare the local text-only assembly in its final private lo
 ```sh
 umask 077
 splash="$HOME/loki-data/gimle-qwen/splash"
-cd "$splash/splash-1.7.6-arm64-macos26" || exit 1
+cd "$splash/splash-1.9.2-arm64-macos26" || exit 1
 prepared=$(env -i HOME="$splash/home" TMPDIR="$splash" PATH=/usr/bin:/bin \
   SPLASH_DATA_DIR="$splash/data" HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1 \
   ./python/bin/python3 - "$splash" <<'PY'

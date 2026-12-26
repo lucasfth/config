@@ -17,13 +17,13 @@ class SplashLaunchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             launch = self.run_launcher(Path(folder))
             self.assertEqual(launch.returncode, 78)
-            self.assertIn('provision the pinned Splash 1.7.6 release', launch.stderr)
+            self.assertIn('provision the pinned Splash 1.9.2 release', launch.stderr)
 
     def test_rejects_missing_assembly_and_key(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             splash = root / 'splash'
-            release = splash / 'splash-1.7.6-arm64-macos26'
+            release = splash / 'splash-1.9.2-arm64-macos26'
             for relative in ('python/bin/python3', 'engine/splash', 'server/server.py'):
                 file = release / relative
                 file.parent.mkdir(parents=True, exist_ok=True)
