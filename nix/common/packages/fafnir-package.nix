@@ -57,9 +57,9 @@ in
     version = "2026.0.1-beta";
     src = pkgs.fetchzip {
       url = "https://github.com/lucasfth/fafnir/archive/6e650e3af8652ca8d0fde509b2f1261d000f7b97.tar.gz";
-      hash = "sha256-/TdDWjP3aSWDyhSsywQlcov6oizCkCTyuiu/KoBgSo4=";
+      hash = "sha256-jz0Nd6v7iol0X/29n3omrzOtibkz4Z5ayG4IXyK7Tcw=";
     };
-    vendorHash = "sha256-2BtB2fwjI4DKMg7/YG97cQQrXEOWCLu8JwPhEqubcK4=";
+    vendorHash = "sha256-h1LH62DeG523jkuJ22BEAk64kN/P7HMHsSX5nszynV8=";
     subPackages = ["cmd/fafnir"];
     env.CGO_ENABLED = "1";
     nativeBuildInputs = [pkgs.git];
