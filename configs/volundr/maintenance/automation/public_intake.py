@@ -43,6 +43,6 @@ def target(name):
 
 def template(name,today):
     title='Public task synthesis: '+name.rsplit('/',1)[1][11:-3].replace('-',' ')
-    return ('---\ntitle: '+title+'\ntype: task-synthesis\ntags: [task-guidance, typography]\nstatus: active\nupdated: '+today+
+    return ('---\ntitle: '+json.dumps(title,ensure_ascii=False)+'\ntype: task-synthesis\ntags: [task-guidance, typography]\nstatus: active\nupdated: '+today+
         '\ndata_class: public\nsynthesis_scope: ordinary-task\nproducer: public-task-synthesis-v1\n---\n\n# '+title+'\n\n'
         'Source-backed ordinary editor typography guidance; not operational policy.\n')
