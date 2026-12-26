@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     # Public pin: Gimle builds must not depend on a MacBook-local checkout.
-    hermes-agent.url = "github:NousResearch/hermes-agent/a6a705983d77be85fa50121eb5f7768f4f6c321d"; # v1.0.8
+    hermes-agent.url = "github:NousResearch/hermes-agent/4f19896848cf7d09d934ec99c12f1c2e6c7de6ec"; # v1.1.1
     darwin = {
       url = "github:LnL7/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -80,23 +80,23 @@
             services.gimle.dashboardAtBoot = nixpkgs.lib.mkDefault (host.lokiDashboardAtBoot or false);
             services.gimle.tailscaleAppAtLogin = nixpkgs.lib.mkDefault (host.tailscaleAppAtLogin or false);
             nixpkgs.config.allowUnfree = true;
+            # sphinx 9.2 dropped python3.12; pip's conditional docs reference forces it during
+            # the interpreter wrapper's propagated-module walk. Nothing here runs sphinx on 3.12.
+            nixpkgs.config.problems.handlers.sphinx.unsupportedPython = "warn";
             home-manager.backupFileExtension = "before-nix";
             # Set home.stateVersion at home-manager top level (required by aerospace module)
             home-manager.sharedModules = [
               {home.stateVersion = host.stateVersion;}
               # Darwin Home Manager evaluates its own nixpkgs instance.
               {nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "bws";}
+              # Same sphinx/python3.12 downgrade for Home Manager's own nixpkgs instance.
+              {nixpkgs.config.problems.handlers.sphinx.unsupportedPython = "warn";}
               ({lib, ...}: {
                 home.homeDirectory = lib.mkForce host.homeDirectory;
               })
             ];
             home-manager.extraSpecialArgs = {
               flakeDir = self;
-              hermesDesktop = (hermesAgentFor host.system).hermesDesktop;
-              hermesDesktopIcon = "${hermes-agent}/apps/desktop/assets/icon.icns";
-              # Same electron and agent the upstream desktop wrapper uses.
-              hermesElectron = hermes-agent.inputs.nixpkgs.legacyPackages.${host.system}.electron;
-              hermesAgent = hermesAgentFor host.system;
               inherit (host) username hostname homeDirectory stateVersion;
             };
             home-manager.useUserPackages = true;
@@ -116,6 +116,7 @@
           {
             networking.hostName = host.hostname;
             nixpkgs.config.allowUnfree = true;
+            nixpkgs.config.problems.handlers.sphinx.unsupportedPython = "warn";
             home-manager.backupFileExtension = "before-nix";
             # Set home.stateVersion at home-manager top level (required by aerospace module)
             home-manager.sharedModules = [

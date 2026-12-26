@@ -8,23 +8,23 @@
   python312 = import ./python312.nix {inherit pkgs;};
   pinnedZig = pkgs.stdenvNoCC.mkDerivation {
     pname = "zig";
-    version = "0.17.0";
+    version = "0.17.1";
     src = pkgs.fetchurl {
       url =
         if pkgs.stdenv.hostPlatform.isDarwin
-        then "https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz"
-        else "https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz";
+        then "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz"
+        else "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz";
       hash =
         if pkgs.stdenv.hostPlatform.isDarwin
-        then "sha256-tgfpuSNHkKAIEWrlvbccYkO4S5+0KlOp5w/eQcBsU2o="
-        else "sha256-HL6d+fJ+a3jRTMvKQ7ZwOkBO957xxGPekB1/CI1OICY=";
+        then "sha256-dfG8eh6YUvF+yaDBiV92fE7FbUa8ioNJIO7OHQNZ3Y0="
+        else "sha256-NYGGPjy8/Q/ODvxoLOfp6T2pZmipd3kdNWom0qfpsXo=";
     };
     nativeBuildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [pkgs.autoPatchelfHook];
     sourceRoot = "zig-${
       if pkgs.stdenv.hostPlatform.isDarwin
       then "aarch64-macos"
       else "x86_64-linux"
-    }-0.17.0";
+    }-0.17.1";
     dontBuild = true;
     dontStrip = true;
     dontFixup = pkgs.stdenv.hostPlatform.isDarwin;

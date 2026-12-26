@@ -3,10 +3,6 @@
   pkgs,
   lib,
   hostname,
-  hermesDesktop ? null,
-  hermesDesktopIcon ? null,
-  hermesElectron ? null,
-  hermesAgent ? null,
   ...
 }: {
   home.packages = with pkgs;
@@ -22,66 +18,12 @@
       (callPackage ../../../configs/open-design/package.nix {})
     ]
     ++ lib.optionals (stdenv.hostPlatform.isDarwin && stdenv.hostPlatform.isAarch64 && hostname == "lucas-macbook-pro") [
-      # Desktop package only: do not import upstream's gateway/service module.
-      # Upstream ships only bin/hermes-desktop on Darwin, which runs a bare Electron
-      # with no app bundle; window managers such as AeroSpace then ignore it.
-      # Package it the standard Electron way: a renamed Electron.app whose
-      # Resources/app is the Hermes desktop bundle.
-      (stdenvNoCC.mkDerivation {
-        pname = "hermes-desktop-app";
-        inherit (hermesDesktop) version;
-        dontUnpack = true;
-        dontFixup = true;
-        installPhase = ''
-          app="$out/Applications/Hermes.app/Contents"
-          mkdir -p "$out/Applications" "$out/bin"
-          # Full copy: Electron fails to load its V8 snapshot through a symlinked
-          # Frameworks directory.
-          cp -R "${hermesElectron}/Applications/Electron.app" "$out/Applications/Hermes.app"
-          chmod -R u+w "$out/Applications/Hermes.app"
-          rm -f "$app/Resources/default_app.asar" "$app/Resources/electron.icns" "$app/Info.plist"
-          ln -s ${hermesDesktop}/share/hermes-desktop "$app/Resources/app"
-          cp ${hermesDesktopIcon} "$app/Resources/Hermes.icns"
-          ln -s "$app/MacOS/Electron" "$out/bin/hermes-desktop"
-          cat > "$app/Info.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>Hermes</string>
-            <key>CFBundleDisplayName</key><string>Hermes</string>
-            <key>CFBundleIdentifier</key><string>com.nousresearch.hermes</string>
-            <key>CFBundleExecutable</key><string>Electron</string>
-            <key>CFBundleIconFile</key><string>Hermes</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>${hermesDesktop.version}</string>
-            <key>NSPrincipalClass</key><string>AtomApplication</string>
-            <key>NSHighResolutionCapable</key><true/>
-            <key>NSAudioCaptureUsageDescription</key><string>Hermes uses audio capture for voice conversations.</string>
-            <key>NSMicrophoneUsageDescription</key><string>Hermes uses the microphone for voice input and voice conversations.</string>
-            <key>NSCameraUsageDescription</key><string>Hermes uses the camera when a plugin or feature you enable requests it.</string>
-            <key>NSScreenCaptureUsageDescription</key><string>Hermes captures the screen when you ask the agent to screenshot or record it.</string>
-            <key>NSLocalNetworkUsageDescription</key><string>Hermes connects to devices on your local network when a plugin or feature you enable requests it.</string>
-            <key>NSAppleEventsUsageDescription</key><string>Hermes uses Apple Events to automate apps you explicitly ask it to control.</string>
-            <key>NSCalendarsUsageDescription</key><string>Hermes needs access to Calendar to provide requested meeting and scheduling support.</string>
-            <key>NSCalendarsFullAccessUsageDescription</key><string>Hermes needs full access to Calendar to read and manage events when explicitly requested.</string>
-            <key>NSRemindersUsageDescription</key><string>Hermes needs access to Reminders to provide requested personal-assistant and scheduling support.</string>
-            <key>NSRemindersFullAccessUsageDescription</key><string>Hermes needs full access to Reminders to read and manage reminders when explicitly requested.</string>
-            <key>NSAppleMusicUsageDescription</key><string>Hermes accesses your music library when a plugin or feature you enable requests it.</string>
-            <key>NSContactsUsageDescription</key><string>Hermes uses Contacts access when you ask it to read or update your address book.</string>
-            <key>LSEnvironment</key><dict>
-              <key>ELECTRON_IS_DEV</key><string>0</string>
-              <key>HERMES_DESKTOP_HERMES</key><string>${hermesAgent}/bin/hermes</string>
-            </dict>
-          </dict></plist>
-          EOF
-        '';
-      })
       (stdenvNoCC.mkDerivation {
         pname = "superbacked";
-        version = "2.2.0";
+        version = "2.3.0";
         src = fetchurl {
-          url = "https://github.com/superbacked/superbacked/releases/download/v2.2.0/superbacked-arm64-2.2.0.dmg";
-          hash = "sha256-aHzGrrGmK1595eXrvEvFgFiDqu0S4+8B4Fj0hN9XWXU=";
+          url = "https://github.com/superbacked/superbacked/releases/download/v2.3.0/superbacked-arm64-2.3.0.dmg";
+          hash = "sha256-1ZCobPRJ1alY2agZae2quTBXIBJaetOUgqhu/GzkUho=";
         };
         nativeBuildInputs = [undmg makeWrapper];
         sourceRoot = ".";
