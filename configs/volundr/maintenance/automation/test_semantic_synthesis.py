@@ -373,5 +373,18 @@ class SemanticTests(unittest.TestCase):
             self.assertIn('plain prose', prompt)
             self.assertIn('No code fences', prompt)
 
+    def test_public_template_title_is_quoted_for_yaml(self):
+        import public_intake
+        text=public_intake.template('archives/2026-06-10-commit-mono-neutral-programming-typeface.md','2026-06-10')
+        lines=text.splitlines()
+        title=[line for line in lines if line.startswith('title: ')]
+        self.assertEqual(len(title),1)
+        value=title[0][len('title: '):]
+        self.assertEqual(json.loads(value),'Public task synthesis: commit mono neutral programming typeface')
+        heading=[line for line in lines if line.startswith('# ')]
+        self.assertEqual(heading,['# Public task synthesis: commit mono neutral programming typeface'])
+        self.assertFalse(heading[0].startswith('# "'))
+        sem.eligible_note({'filename':public_intake.target('archives/2026-06-10-commit-mono-neutral-programming-typeface.md'),'content':text},True)
+
 
 if __name__=='__main__':unittest.main()
