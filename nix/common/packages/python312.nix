@@ -84,5 +84,17 @@ in
           # dep; the runtime-deps check fails when it is absent from the closure.
           propagatedBuildInputs = (old.propagatedBuildInputs or []) ++ [prev.typing-extensions];
         });
+        sentry-sdk = prev.sentry-sdk.overridePythonAttrs (old: {
+          # test_segment_span_has_profiler_id and test_profile_stops_when_segment_ends
+          # rely on the profiler thread producing/stopping chunks within tight
+          # wall-clock windows; under heavy parallel build load they flake (empty
+          # profile_chunks, profiler id still set). Deselect both; the rest runs.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ [
+              "--deselect=tests/tracing/test_span_streaming.py::test_segment_span_has_profiler_id"
+              "--deselect=tests/tracing/test_span_streaming.py::test_profile_stops_when_segment_ends"
+            ];
+        });
       };
     }
