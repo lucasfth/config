@@ -24,5 +24,41 @@ in
             (old.disabledTestPaths or [])
             ++ ["tests/jsonpath/descendants/test_time_scaling.py"];
         });
+        pyperf = prev.pyperf.overridePythonAttrs (old: {
+          # test_worker_verbose asserts wall-clock timeit values land in a tight
+          # 0.9-50 ms band; under heavy parallel build load the measured value
+          # drifts just past the ceiling (50.9 ms observed). Skip this one timing
+          # test; the rest of the suite still runs.
+          postPatch =
+            (old.postPatch or "")
+            + ''
+              python3 - <<'EOF'
+              import pathlib
+              p = pathlib.Path("pyperf/tests/test_timeit.py")
+              s = p.read_text()
+              s = s.replace(
+                  "    def test_worker_verbose(self):",
+                  "    @unittest.skip('flaky timing under build load')\n    def test_worker_verbose(self):",
+                  1,
+              )
+              p.write_text(s)
+              EOF
+            '';
+        });
+        python-discovery = prev.python-discovery.overridePythonAttrs (old: {
+          # test_from_exe_query_timeout measures wall-clock interpreter query
+          # latency; under heavy parallel build load the query times out.
+          # Deselect this timing test; the rest of the suite still runs.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ ["--deselect=tests/test_query_timeout.py::test_from_exe_query_timeout"];
+        });
+        sphinx = prev.sphinx.overridePythonAttrs (old: {
+          # sphinx 9.2.0 marks itself disabled for python < 3.13 and its test
+          # conftest calls sys._is_gil_enabled() (3.13+), which crashes the
+          # pytest session under python3.12 before any test runs. The runtime
+          # is fine on 3.12, so skip the test phase entirely.
+          doCheck = false;
+        });
       };
     }
