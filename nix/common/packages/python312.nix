@@ -79,5 +79,10 @@ in
               "--deselect=tests/test_base.py::TestBaseUV::test_loop_call_later_handle_when"
             ];
         });
+        tox = prev.tox.overridePythonAttrs (old: {
+          # tox 4.67.9's wheel metadata declares typing-extensions as a runtime
+          # dep; the runtime-deps check fails when it is absent from the closure.
+          propagatedBuildInputs = (old.propagatedBuildInputs or []) ++ [prev.typing-extensions];
+        });
       };
     }
