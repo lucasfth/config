@@ -53,7 +53,10 @@ in {
     gradle
     mono
     yarn
-    bazel
+    bazelisk
+    # bazel shim -> bazelisk so existing bazel workflows keep working;
+    # bazelisk downloads the newest bazel on demand (no source build).
+    (writeShellScriptBin "bazel" ''exec ${bazelisk}/bin/bazelisk "$@"'')
     scala-cli
     typst
     uv
