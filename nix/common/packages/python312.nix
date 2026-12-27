@@ -68,5 +68,13 @@ in
             (old.pytestFlags or [])
             ++ ["--deselect=tests/test_local.py::TestLocalMachine::test_iter_lines_line_timeout"];
         });
+        uvloop = prev.uvloop.overridePythonAttrs (old: {
+          # test_fs_event_rename watches filesystem rename events; under heavy
+          # parallel build load the event ordering shifts and the assertion sees
+          # CHANGE instead of RENAME. Deselect it; the rest of the suite runs.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ ["--deselect=tests/test_fs_event.py::Test_UV_FS_Event::test_fs_event_rename"];
+        });
       };
     }
