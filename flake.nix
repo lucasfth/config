@@ -91,6 +91,20 @@
               {nixpkgs.config.allowUnfreePredicate = pkg: lib.getName pkg == "bws";}
               # Same sphinx/python3.12 downgrade for Home Manager's own nixpkgs instance.
               {nixpkgs.config.problems.handlers.sphinx.unsupportedPython = "warn";}
+              # gnumake 4.2.1 (a mono nativeBuildInput) glob.c won't compile under the
+              # newer clang: C23 K&R prototypes plus an incompatible-pointer error in the
+              # glob realloc call. Relax both diagnostics so mono builds.
+              {
+                nixpkgs.overlays = [
+                  (final: prev: {
+                    gnumake42 = prev.gnumake42.overrideAttrs (old: {
+                      NIX_CFLAGS_COMPILE =
+                        (old.NIX_CFLAGS_COMPILE or "")
+                        + " -Wno-error=incompatible-pointer-types -Wno-error=deprecated-non-prototype";
+                    });
+                  })
+                ];
+              }
               ({lib, ...}: {
                 home.homeDirectory = lib.mkForce host.homeDirectory;
               })
