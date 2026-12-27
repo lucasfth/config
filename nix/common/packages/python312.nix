@@ -7,11 +7,11 @@ in
     python.override {
       packageOverrides = final: prev: {
         backrefs = prev.backrefs.overridePythonAttrs (old:
-          pkgs.lib.optionalAttrs (old.version == "6.2") {
-            # Backrefs 6.2 times regex callbacks using wall time, but regex enforces
-            # a CPU-time budget. Build contention can prevent the expected timeout.
-            # Deselect only this direct regex test; retain the other 566 checks.
-            # Revisit/remove when backrefs moves past 6.2 or fixes this test.
+          pkgs.lib.optionalAttrs (builtins.elem old.version ["6.2" "8.3"]) {
+            # Backrefs 6.2 and 8.3 time regex callbacks using wall time, but regex
+            # enforces a CPU-time budget. Build contention can prevent the expected
+            # timeout. Deselect only this direct regex test; retain the other checks.
+            # Revisit/remove when backrefs fixes this test.
             pytestFlags =
               (old.pytestFlags or [])
               ++ [
