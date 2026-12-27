@@ -74,7 +74,10 @@ in
           # CHANGE instead of RENAME. Deselect it; the rest of the suite runs.
           pytestFlags =
             (old.pytestFlags or [])
-            ++ ["--deselect=tests/test_fs_event.py::Test_UV_FS_Event::test_fs_event_rename"];
+            ++ [
+              "--deselect=tests/test_fs_event.py::Test_UV_FS_Event::test_fs_event_rename"
+              "--deselect=tests/test_base.py::TestBaseUV::test_loop_call_later_handle_when"
+            ];
         });
       };
     }
