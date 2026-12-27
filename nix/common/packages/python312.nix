@@ -18,5 +18,11 @@ in
                 "--deselect=tests/test_bregex.py::TestExceptions::test_timeout"
               ];
           });
+        jsonpath-ng = prev.jsonpath-ng.overridePythonAttrs (old: {
+          # Timing test is flaky under heavy parallel build load; skip it.
+          disabledTestPaths =
+            (old.disabledTestPaths or [])
+            ++ ["tests/jsonpath/descendants/test_time_scaling.py"];
+        });
       };
     }
