@@ -60,5 +60,13 @@ in
           # is fine on 3.12, so skip the test phase entirely.
           doCheck = false;
         });
+        plumbum = prev.plumbum.overridePythonAttrs (old: {
+          # test_iter_lines_line_timeout measures wall-clock line timeouts; under
+          # heavy parallel build load it flakes (assert 0 == 1). Deselect it;
+          # the rest of the suite still runs.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ ["--deselect=tests/test_local.py::TestLocalMachine::test_iter_lines_line_timeout"];
+        });
       };
     }
