@@ -19,6 +19,8 @@ sha=auto.sha
 save=auto.save
 HOME=auto.HOME
 STATE=HOME/'state/muninn-synthesis/semantic'
+# Synthesis has its own three model calls a day, separate from the overnight review.
+BUDGET_STATE=HOME/'state/muninn-synthesis/semantic-budget'
 RULES=('tech/vault-note-writing-rules.md','tech/Muninn-Maintenance-And-Capture-Review.md')
 PREFIX='tech/task-guidance/'
 DENY=re.compile(r'soul|identity|security|privacy|credential|permission|access|auth|personal-notes|salary|payroll|company|ecoray|klaus|secret|token|password|email|purchase|deploy|restart|sudo|ssh|https?://',re.I)
@@ -312,7 +314,7 @@ def stage_public_intake(api,state):
     save(state/'intake-latest.json',result);return result
 
 
-def cycle(*,api=mcp,state=STATE,budget_state=auto.STATE,names=None):
+def cycle(*,api=mcp,state=STATE,budget_state=BUDGET_STATE,names=None):
     state.mkdir(parents=True,exist_ok=True,mode=0o700)
     with (state/'cycle.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

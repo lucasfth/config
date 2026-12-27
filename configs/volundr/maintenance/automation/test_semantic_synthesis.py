@@ -1,6 +1,9 @@
 """Isolated fixtures, not live lesson/application evidence."""
 import hashlib
+import importlib.util
+import inspect
 import json
+import sys
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -385,6 +388,59 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(heading,['# Public task synthesis: commit mono neutral programming typeface'])
         self.assertFalse(heading[0].startswith('# "'))
         sem.eligible_note({'filename':public_intake.target('archives/2026-06-10-commit-mono-neutral-programming-typeface.md'),'content':text},True)
+
+
+    def test_synthesis_defaults_to_its_own_budget_state(self):
+        # Synthesis has a separate three-call allowance; it never borrows the overnight one.
+        self.assertEqual(inspect.signature(sem.cycle).parameters['budget_state'].default,sem.BUDGET_STATE)
+        path=Path(__file__).parents[1]/'muninn_synthesis_daytime.py'
+        spec=importlib.util.spec_from_file_location('daytime_default_fixture',path)
+        wrapper=importlib.util.module_from_spec(spec)
+        # The wrapper must bind this same sem module; otherwise its default is a copy.
+        previous=sys.modules.get('semantic_synthesis')
+        sys.modules['semantic_synthesis']=sem
+        try:spec.loader.exec_module(wrapper)
+        finally:
+            if previous is None:sys.modules.pop('semantic_synthesis',None)
+            else:sys.modules['semantic_synthesis']=previous
+        self.assertIs(wrapper.semantic_synthesis,sem)
+        self.assertEqual(inspect.signature(wrapper.execute).parameters['budget_state'].default,sem.BUDGET_STATE)
+        self.assertNotEqual(sem.BUDGET_STATE,sem.auto.STATE)
+
+    def test_synthesis_reaches_the_model_when_the_overnight_root_is_used_up(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today=str(datetime.now(ZoneInfo('Europe/Copenhagen')).date())
+        with tempfile.TemporaryDirectory() as d:
+            api=FakeMCP();state=Path(d)/'semantic';overnight=Path(d)/'overnight'
+            sem.save(overnight/'model-budget.json',{'date':today,'used':3,'limit':3})
+            overnight_before=(overnight/'model-budget.json').read_bytes()
+            # Any fallback reservation lands on the used-up overnight root, never the live one.
+            with patch.object(sem.auto,'STATE',overnight), \
+                 patch.object(sem,'propose',return_value={'decision':'no-change','reason':'already covered'}) as proposer, \
+                 patch.object(sem.review_runner,'launch',return_value=SimpleNamespace(pid=440,returncode=0,stdout='MUNINN_REVIEW_VERDICT=APPROVE\n',stderr='')) as launch:
+                result=sem.cycle(api=api,state=state,budget_state=Path(d)/'synthesis-budget',names=[api.summary])
+            self.assertEqual(result['state'],'independently-reviewed-no-change')
+            self.assertEqual(launch.call_count,1);proposer.assert_called_once()
+            self.assertEqual((overnight/'model-budget.json').read_bytes(),overnight_before)
+            self.assertEqual(json.loads((Path(d)/'synthesis-budget'/'model-budget.json').read_text())['used'],1)
+
+    def test_exhausted_synthesis_root_pauses_without_any_model_call(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today=str(datetime.now(ZoneInfo('Europe/Copenhagen')).date())
+        with tempfile.TemporaryDirectory() as d:
+            api=FakeMCP();state=Path(d)/'semantic';own=Path(d)/'synthesis-budget'
+            sem.save(own/'model-budget.json',{'date':today,'used':3,'limit':3})
+            before=(own/'model-budget.json').read_bytes()
+            # model_json stays real so its reserve step raises BudgetExhausted
+            # before any launch; only the process launcher is stubbed.
+            with patch.object(sem.review_runner,'launch') as launch:
+                result=sem.cycle(api=api,state=state,budget_state=own,names=[api.summary])
+            self.assertEqual(result['state'],'budget-exhausted')
+            self.assertEqual(result['failures'],0)
+            launch.assert_not_called()
+            self.assertEqual((own/'model-budget.json').read_bytes(),before)
 
 
 if __name__=='__main__':unittest.main()

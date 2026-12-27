@@ -1,6 +1,7 @@
 """Existing daytime route: dependency inventory plus eligible semantic continuation.
 
-No retired Dreaming, schedule mutation or increased model allowance.
+No retired Dreaming or schedule mutation. Synthesis holds its own three model
+calls a day, separate from the overnight review's three.
 """
 import json
 from pathlib import Path
@@ -20,7 +21,7 @@ def installed_hash_consumer(*args, **kwargs):
 
 
 def execute(*,api=semantic_synthesis.mcp,state=semantic_synthesis.STATE,
-            budget_state=semantic_synthesis.auto.STATE,names=None,hash_consume=installed_hash_consumer):
+            budget_state=semantic_synthesis.BUDGET_STATE,names=None,hash_consume=installed_hash_consumer):
     receipt={'hash_review':{'status':'unavailable'},'semantic':{'state':'unavailable'}}
     try:
         inventory, alert_text=hash_consume(HOME/'mcp-vault-server/temporal.db',Path('/Users/gimle/loki-data/loki-memory'),

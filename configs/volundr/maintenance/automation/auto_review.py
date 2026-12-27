@@ -143,7 +143,8 @@ def reserve_model(folder):
     return reserve_budget(folder.parents[2])  # <state>/runs/<source-hash>/sessions
 
 def reserve_budget(root):
-    """Cross-route reservation lock; the daily allowance remains exactly three."""
+    """Cross-route reservation lock; exactly three calls per state root, shared by
+    every caller that passes the same root."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
     root.mkdir(parents=True,exist_ok=True)
