@@ -103,6 +103,21 @@
                         + " -Wno-error=incompatible-pointer-types -Wno-error=deprecated-non-prototype";
                     });
                   })
+                  # sphinx 9.2.0 is marked disabled for python<3.13 and its test
+                  # conftest calls sys._is_gil_enabled() (3.13+), which crashes the
+                  # pytest session under python3.12. The sphinx-hook build pulls in
+                  # the base nixpkgs python3.12 sphinx, so override it here (not via
+                  # python312.nix, which only reaches the home-env copy). Skip its
+                  # test phase; the runtime is fine on 3.12.
+                  (final: prev: {
+                    python312 = prev.python312.override {
+                      packageOverrides = fp: pp: {
+                        sphinx = pp.sphinx.overridePythonAttrs (old: {
+                          doCheck = false;
+                        });
+                      };
+                    };
+                  })
                 ];
               }
               ({lib, ...}: {
