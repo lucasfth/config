@@ -18,6 +18,10 @@ retains its eight-call cap and newest-seven/oldest-one backlog policy; chunked
 extraction has an eight-call budget including retries and a lifetime per-chunk
 attempt cap. Lossless segmented proposals are not approved instructions.
 
+The overnight review and daytime synthesis each have their own allowance of three
+model calls a day, counted in separate state folders. A used-up overnight
+allowance does not stop synthesis.
+
 ## Safety and publication
 
 Never install or invoke retired dream hardeners/correction-log rule writers.
