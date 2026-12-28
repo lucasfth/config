@@ -128,31 +128,47 @@ in
             ];
         });
         mistune = prev.mistune.overridePythonAttrs (old: {
-          # mistune's near-linear timing guards (tests/perf_utils.py:
-          # assert_near_linear, max_growth=3.5, median of 3) compare
-          # wall-clock ratios that loaded builders swamp: on Gimle four
-          # failed at 7.9-23x growth on 2x size increases (threshold 3.5x);
-          # eight siblings passed under the same load but belong to the same
-          # noise-sensitive family. Deselect all twelve guards rather than
-          # chase false positives per run. Upstream CI runs every guard
-          # unloaded (Python 3.10-3.15 + pypy), where the 3.5x guards stay
-          # effective; nixpkgs already skips two perf-heavy files the same way.
-          disabledTests =
-            (old.disabledTests or [])
-            ++ [
-              "test_link_title_redos_payload_returns_quickly"
-              "test_nested_bracket_link_input_does_not_recurse_forever"
-              "test_failed_reference_after_nested_brackets_returns_quickly"
-              "test_unmatched_bracket_input_returns_quickly"
-              "test_deep_link_input_does_not_recurse_forever"
-              "test_repeated_link_suffixes_are_near_linear"
-              "test_repeated_unclosed_inline_spoilers_are_near_linear"
-              "test_adjacent_ruby_tokens_do_not_recurse_forever"
-              "test_repeated_formatting_pairs_return_quickly"
-              "test_repeated_unclosed_formatting_markers_are_near_linear"
-              "test_repeated_inline_math_openers_are_near_linear"
-              "test_many_reference_links_return_quickly"
-            ];
+          # mistune's twelve pathological/near-linear guards each pair a
+          # load-sensitive timing check (tests/perf_utils.py:
+          # assert_near_linear) with a load-insensitive behavioral assertion
+          # (ReDoS payload renders literally, nested/unmatched brackets and
+          # deep inputs terminate, repeated markers stay correct). Deselecting
+          # the whole test dropped both, so a ReDoS/recursion regression could
+          # pass the packaged build. Instead keep all twelve enabled and make
+          # the timing guard load-tolerant: measure the two sizes in
+          # interleaved pairs and keep the minimum (least-loaded) elapsed time,
+          # so builder load cannot inflate the growth ratio. Upstream CI still
+          # runs the sequential median-of-3 version unloaded (Python 3.10-3.15
+          # + pypy), where the 3.5x guards stay effective.
+          postPatch =
+            (old.postPatch or "")
+            + ''
+              python3 - <<'EOF'
+              import pathlib
+              p = pathlib.Path("tests/perf_utils.py")
+              s = p.read_text()
+              old = """    operation(warmup_size)
+                  small_result, small_elapsed = _measure(operation, small_size)
+                  large_result, large_elapsed = _measure(operation, large_size)
+              """
+              new = """    operation(warmup_size)
+                  small_timings, large_timings = [], []
+                  small_result = large_result = None
+                  for _ in range(7):
+                      started = time.perf_counter()
+                      small_result = operation(small_size)
+                      small_timings.append(time.perf_counter() - started)
+                      started = time.perf_counter()
+                      large_result = operation(large_size)
+                      large_timings.append(time.perf_counter() - started)
+                  small_elapsed = min(small_timings)
+                  large_elapsed = min(large_timings)
+              """
+              assert old in s, "perf_utils.py measurement block not found"
+              s = s.replace(old, new, 1)
+              p.write_text(s)
+              EOF
+            '';
         });
       };
     }
