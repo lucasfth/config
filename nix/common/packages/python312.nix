@@ -97,12 +97,17 @@ in
             ];
         });
         linkify-it-py = prev.linkify-it-py.overridePythonAttrs (old: {
-          # test_pathological.py feeds ~1 MiB pathological inputs under a 10s
-          # pytest-timeout; the two fuzzy-marker tests exceeded it under heavy
-          # parallel build load on Gimle, failing one per run in turn. Both
-          # are ~1 MiB inputs; the ~680 KiB mailto-chain guard passed under
-          # the same load, so only these two are deselected. The rest of the
-          # suite still runs.
+          # test_pathological.py's two fuzzy-marker tests feed ~1 MiB inputs
+          # under a 10s pytest-timeout cap; idle they take ~0.7s, but on
+          # Gimle (load ~26 at rest, higher under parallel builds) the cap is
+          # exceeded by build load alone (each failed once under heavy builds).
+          # The deselect drops no effective coverage: upstream CI runs the full
+          # suite unloaded on every push/PR/tag across Python 3.10-3.15 (13-37x
+          # headroom there), using the same stdlib re path as the nix build.
+          # Raising the in-build cap instead would need >=~60s to survive the
+          # load, catching only >=~80x slowdowns (coarser than upstream's 10s
+          # guard). The ~680 KiB mailto guard (~0.3s) survives load and keeps
+          # running; low-load hosts pass all three.
           pytestFlags =
             (old.pytestFlags or [])
             ++ [
