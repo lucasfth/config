@@ -166,5 +166,22 @@ in
               sed -i 's/--timeout=60/--timeout=600/' pyproject.toml
             '';
         });
+        opentelemetry-exporter-otlp-proto-http = prev.opentelemetry-exporter-otlp-proto-http.overridePythonAttrs (old: {
+          # The log, span and metrics OTLP exporter suites each carry a
+          # test_retry_timeout asserting a wall-clock retry-backoff window
+          # (0.75 < after - before < 1.25). Under heavy parallel build load
+          # scheduler waits push the measured elapsed past the 1.25s ceiling
+          # (the log exporter flaked first; all three share the window).
+          # Deselect all three timing guards — upstream CI runs the full
+          # suite unloaded on every push, and the rest of each suite (retry
+          # counts, backoff behaviour, payload encoding) still runs here.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ [
+              "--deselect=tests/test_proto_log_exporter.py::TestOTLPHTTPLogExporter::test_retry_timeout"
+              "--deselect=tests/test_proto_span_exporter.py::TestOTLPSpanExporter::test_retry_timeout"
+              "--deselect=tests/metrics/test_otlp_metrics_exporter.py::TestOTLPMetricExporter::test_retry_timeout"
+            ];
+        });
       };
     }
