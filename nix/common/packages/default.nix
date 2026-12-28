@@ -15,5 +15,6 @@
     ./herdr.nix
     ./fafnir.nix
     ./fonts.nix
+    ./venule.nix
   ];
 }
