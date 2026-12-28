@@ -128,47 +128,29 @@ in
             ];
         });
         mistune = prev.mistune.overridePythonAttrs (old: {
-          # mistune's twelve pathological/near-linear guards each pair a
-          # load-sensitive timing check (tests/perf_utils.py:
-          # assert_near_linear) with a load-insensitive behavioral assertion
-          # (ReDoS payload renders literally, nested/unmatched brackets and
-          # deep inputs terminate, repeated markers stay correct). Deselecting
-          # the whole test dropped both, so a ReDoS/recursion regression could
-          # pass the packaged build. Instead keep all twelve enabled and make
-          # the timing guard load-tolerant: measure the two sizes in
-          # interleaved pairs and keep the minimum (least-loaded) elapsed time,
-          # so builder load cannot inflate the growth ratio. Upstream CI still
-          # runs the sequential median-of-3 version unloaded (Python 3.10-3.15
-          # + pypy), where the 3.5x guards stay effective.
-          postPatch =
-            (old.postPatch or "")
-            + ''
-              python3 - <<'EOF'
-              import pathlib
-              p = pathlib.Path("tests/perf_utils.py")
-              s = p.read_text()
-              old = """    operation(warmup_size)
-                  small_result, small_elapsed = _measure(operation, small_size)
-                  large_result, large_elapsed = _measure(operation, large_size)
-              """
-              new = """    operation(warmup_size)
-                  small_timings, large_timings = [], []
-                  small_result = large_result = None
-                  for _ in range(7):
-                      started = time.perf_counter()
-                      small_result = operation(small_size)
-                      small_timings.append(time.perf_counter() - started)
-                      started = time.perf_counter()
-                      large_result = operation(large_size)
-                      large_timings.append(time.perf_counter() - started)
-                  small_elapsed = min(small_timings)
-                  large_elapsed = min(large_timings)
-              """
-              assert old in s, "perf_utils.py measurement block not found"
-              s = s.replace(old, new, 1)
-              p.write_text(s)
-              EOF
-            '';
+          # mistune's near-linear guards (tests/perf_utils.py:
+          # assert_near_linear) pair a timing check with a behavioral
+          # assertion (ReDoS payload renders literally, nested/unmatched
+          # brackets and deep inputs terminate). Deselecting a guard by name
+          # drops that assertion too, so a ReDoS/recursion regression could
+          # pass the packaged build. Fix the timing at its root instead:
+          # sample CPU time (time.process_time), not wall time
+          # (time.perf_counter), in _measure and keep all twelve enabled.
+          # Rendering is CPU-bound, so its CPU-time growth ratio is
+          # insensitive to builder load while wall time inflates with
+          # scheduler waits (24-way load: wall-clock flaked 5 of 8 runs,
+          # CPU-time passed 8 of 8). nixpkgs separately skips two perf-heavy
+          # files (test_inline_limits, test_security_edge_cases); unchanged.
+          postPatch = ''
+            python3 - <<'EOF'
+            import pathlib
+            p = pathlib.Path("tests/perf_utils.py")
+            s = p.read_text()
+            n = s.count("time.perf_counter()")
+            assert n == 2, "expected 2 wall-clock timing calls in perf_utils.py"
+            p.write_text(s.replace("time.perf_counter()", "time.process_time()"))
+            EOF
+          '';
         });
         chardet = prev.chardet.overridePythonAttrs (old: {
           # test_encoding_detection_all checks encoding correctness for
