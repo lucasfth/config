@@ -19,10 +19,22 @@ in
               ];
           });
         jsonpath-ng = prev.jsonpath-ng.overridePythonAttrs (old: {
-          # Timing test is flaky under heavy parallel build load; skip it.
+          # Timing guards are flaky under heavy parallel build load. Two files
+          # are timing-only and skipped whole: descendants/test_time_scaling.py
+          # and test_slice_filter_time_scaling.py (Slice.filter linear-scaling;
+          # on Gimle its $[::-1] case hit 11.7x growth vs a ratio<8 threshold).
+          # test_ext_string_definitions.py is mixed (5 functional + 1 timing),
+          # so only that timing test is deselected by name. Upstream CI (test.yaml
+          # via tox) runs every guard unloaded, where ratio<8 stays effective.
           disabledTestPaths =
             (old.disabledTestPaths or [])
-            ++ ["tests/jsonpath/descendants/test_time_scaling.py"];
+            ++ [
+              "tests/jsonpath/descendants/test_time_scaling.py"
+              "tests/jsonpath/test_slice_filter_time_scaling.py"
+            ];
+          disabledTests =
+            (old.disabledTests or [])
+            ++ ["test_definition_failure_time_is_linear_to_length"];
         });
         pyperf = prev.pyperf.overridePythonAttrs (old: {
           # test_worker_verbose asserts wall-clock timeit values land in a tight
