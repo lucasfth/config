@@ -170,5 +170,19 @@ in
               EOF
             '';
         });
+        chardet = prev.chardet.overridePythonAttrs (old: {
+          # test_encoding_detection_all checks encoding correctness for
+          # thousands of files under a global 60s pytest-timeout cap (pyproject
+          # addopts), distributed with xdist -n auto. On Gimle the slowest case
+          # (windows-1255 Hebrew) exceeded 60s under heavy parallel build load
+          # while 3477 cases passed. Raise the cap to 600s: it is a safety net,
+          # not the assertion, so loaded runs finish instead of failing and
+          # every case still checks correctness.
+          postPatch =
+            (old.postPatch or "")
+            + ''
+              sed -i 's/--timeout=60/--timeout=600/' pyproject.toml
+            '';
+        });
       };
     }
