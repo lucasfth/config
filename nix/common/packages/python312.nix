@@ -98,12 +98,17 @@ in
         });
         linkify-it-py = prev.linkify-it-py.overridePythonAttrs (old: {
           # test_pathological.py feeds ~1 MiB pathological inputs under a 10s
-          # pytest-timeout; under heavy parallel build load all three
-          # should-not-hang tests exceed it (they pass in isolation). Skip the
-          # whole file; the rest of the suite still runs.
-          disabledTestPaths =
-            (old.disabledTestPaths or [])
-            ++ ["test/test_pathological.py"];
+          # pytest-timeout; the two fuzzy-marker tests exceeded it under heavy
+          # parallel build load on Gimle, failing one per run in turn. Both
+          # are ~1 MiB inputs; the ~680 KiB mailto-chain guard passed under
+          # the same load, so only these two are deselected. The rest of the
+          # suite still runs.
+          pytestFlags =
+            (old.pytestFlags or [])
+            ++ [
+              "--deselect=test/test_pathological.py::test_should_not_hang_on_fuzzy_links_followed_by_an_email_marker"
+              "--deselect=test/test_pathological.py::test_should_not_hang_on_fuzzy_emails_followed_by_a_link_marker"
+            ];
         });
       };
     }
